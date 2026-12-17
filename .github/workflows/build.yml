@@ -43,8 +43,9 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
             keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep SHA1
           else
-            echo "::warning::KEYSTORE_B64 secret not set - using a throwaway key; Google Drive sign-in will not work in this build"
+            cp tool/signing/allinone.keystore ~/.android/debug.keystore
           fi
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep SHA1
 
       - run: flutter pub get
 
