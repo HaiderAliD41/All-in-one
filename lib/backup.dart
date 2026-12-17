@@ -8,6 +8,9 @@ import 'package:googleapis/drive/v3.dart' as drive;
 
 import 'store.dart';
 
+/// Drive backup is switched off until the Google Cloud setup is done.
+const kBackupEnabled = false;
+
 class Backup {
   static final _gs = GoogleSignIn(scopes: [drive.DriveApi.driveFileScope]);
   static const folderName = 'All-in-One Backup';
@@ -94,6 +97,7 @@ class Backup {
 
   /// Back up if auto-backup is on and the last backup is older than 20 hours.
   static Future<void> autoIfDue() async {
+    if (!kBackupEnabled) return;
     final s = AppStore.I;
     if (s.setting<bool>('autoBackup') != true || s.settings['account'] == null) return;
     final last = s.settings['lastBackup'] as String?;

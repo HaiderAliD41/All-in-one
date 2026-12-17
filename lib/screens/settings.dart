@@ -154,8 +154,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ]),
             ),
             // ---------------- backup ----------------
-            const SectionTitle('Google Drive backup'),
-            Card(
+            if (kBackupEnabled) const SectionTitle('Google Drive backup'),
+            if (kBackupEnabled) Card(
               child: Column(children: [
                 ListTile(
                   leading: const Icon(Icons.account_circle_outlined),
@@ -220,7 +220,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const Padding(
               padding: EdgeInsets.all(20),
-              child: Text('All-in-One · Stage 1', style: muted, textAlign: TextAlign.center),
+              child: Text('All-in-One · Stage 1 (test build, no backup)', style: muted, textAlign: TextAlign.center),
             ),
           ]),
         );
