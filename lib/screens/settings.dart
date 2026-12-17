@@ -265,7 +265,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             Padding(
               padding: EdgeInsets.all(20),
-              child: Text('All-in-One · Stage 1.1 (test build, no backup)', style: muted(context), textAlign: TextAlign.center),
+              child: Text('All-in-One · Stage 1.2', style: muted(context), textAlign: TextAlign.center),
             ),
           ]),
         );

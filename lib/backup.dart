@@ -9,7 +9,7 @@ import 'package:googleapis/drive/v3.dart' as drive;
 import 'store.dart';
 
 /// Drive backup is switched off until the Google Cloud setup is done.
-const kBackupEnabled = false;
+const kBackupEnabled = true;
 
 class Backup {
   static final _gs = GoogleSignIn(scopes: [drive.DriveApi.driveFileScope]);
