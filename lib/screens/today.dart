@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../books_data.dart';
 import '../content.dart';
+import '../quran_data.dart';
 import '../events_src.dart';
 import '../hijri.dart';
 import '../notify.dart';
@@ -250,27 +252,11 @@ class _TodayScreenState extends State<TodayScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
                   child: Text('Swipe right to complete · left to delete', style: muted(context).copyWith(fontSize: 11)),
                 ),
-              // ---------------- coming soon ----------------
-              Card(
-                child: Row(children: [
-                  Expanded(
-                    child: ListTile(
-                      leading: Icon(Icons.auto_stories_outlined, color: p.primary),
-                      title: const Text('Quran'),
-                      subtitle: Text('Stage 3', style: muted(context)),
-                      onTap: () => widget.onOpenTab(3),
-                    ),
-                  ),
-                  Expanded(
-                    child: ListTile(
-                      leading: Icon(Icons.menu_book_outlined, color: p.primary),
-                      title: const Text('Books'),
-                      subtitle: Text('Stage 2', style: muted(context)),
-                      onTap: () => widget.onOpenTab(1),
-                    ),
-                  ),
-                ]),
-              ),
+              // ---------------- quran + book ----------------
+              Row(children: [
+                Expanded(child: _QuranMini(onTap: () => widget.onOpenTab(3))),
+                Expanded(child: _BookMini(onTap: () => widget.onOpenTab(1))),
+              ]),
               // ---------------- upcoming ----------------
               SectionTitle('Upcoming',
                   trailing: TextButton(
@@ -783,4 +769,87 @@ Future<void> showDayDetails(BuildContext context, DateTime now) async {
       );
     },
   );
+}
+
+class _QuranMini extends StatelessWidget {
+  final VoidCallback onTap;
+  const _QuranMini({required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final today = QuranProgress.pagesOn(DateTime.now());
+    final goal = QuranProgress.goalPages;
+    String sub = 'Continue ${QuranProgress.last}';
+    if (Quran.I.loaded) {
+      final a = Quran.I.byKey(QuranProgress.last);
+      sub = '${Quran.I.surahs[a.s - 1].name} ${a.key}';
+    }
+    return Card(
+      margin: const EdgeInsets.fromLTRB(14, 6, 5, 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.auto_stories, size: 18, color: p.primary),
+              const SizedBox(width: 6),
+              Text('Quran', style: TextStyle(fontWeight: FontWeight.w600, color: p.text)),
+              const Spacer(),
+              Text('$today/$goal pg', style: TextStyle(fontSize: 12, color: today >= goal ? p.good : p.muted)),
+            ]),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                  value: goal == 0 ? 0 : (today / goal).clamp(0, 1).toDouble(), minHeight: 5, color: p.primary, backgroundColor: p.faint),
+            ),
+            const SizedBox(height: 8),
+            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted(context)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _BookMini extends StatelessWidget {
+  final VoidCallback onTap;
+  const _BookMini({required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final today = Books.minutesOn(DateTime.now()).round();
+    final goal = Books.goalMin();
+    final reading = Books.all.where((b) => b['shelf'] == 'reading').toList()
+      ..sort((a, b) => ((b['lastOpened'] as String?) ?? '').compareTo((a['lastOpened'] as String?) ?? ''));
+    return Card(
+      margin: const EdgeInsets.fromLTRB(5, 6, 14, 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.menu_book, size: 18, color: p.accent),
+              const SizedBox(width: 6),
+              Text('Reading', style: TextStyle(fontWeight: FontWeight.w600, color: p.text)),
+              const Spacer(),
+              Text('$today/$goal min', style: TextStyle(fontSize: 12, color: today >= goal ? p.good : p.muted)),
+            ]),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(value: (today / goal).clamp(0, 1).toDouble(), minHeight: 5, color: p.accent, backgroundColor: p.faint),
+            ),
+            const SizedBox(height: 8),
+            Text(reading.isEmpty ? 'Add a book' : '${reading.first['title']} · ${(Books.progress(reading.first) * 100).round()}%',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: muted(context)),
+          ]),
+        ),
+      ),
+    );
+  }
 }

@@ -6,3 +6,5 @@ pubspec.lock
 *.keystore
 .flutter-plugins
 .flutter-plugins-dependencies
+assets/quran/
+assets/fonts/

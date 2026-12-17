@@ -3,6 +3,8 @@ import 'package:intl/intl.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../main.dart' show journalLock;
+import '../books_data.dart';
+import '../quran_data.dart';
 import '../store.dart';
 import '../widgets.dart';
 import 'journal_export.dart';
@@ -267,5 +269,12 @@ String daySummary(AppStore s, DateTime d) {
   final day = s.peekDay(d);
   final extras = [if (day['witr'] == true) 'Witr', if (day['tahajjud'] == true) 'Tahajjud'];
   final tasksDone = s.doneCountOn(d);
-  return 'Salah $prayed/5${extras.isNotEmpty ? ' + ${extras.join(', ')}' : ''} · Tasks done $tasksDone';
+  final q = QuranProgress.pagesOn(d);
+  final m = Books.minutesOn(d).round();
+  return [
+    'Salah $prayed/5${extras.isNotEmpty ? ' + ${extras.join(', ')}' : ''}',
+    'Tasks done $tasksDone',
+    if (q > 0) 'Quran $q pages',
+    if (m > 0) 'Read $m min',
+  ].join(' · ');
 }

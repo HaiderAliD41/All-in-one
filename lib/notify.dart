@@ -4,7 +4,9 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'books_data.dart';
 import 'prayer.dart';
+import 'quran_data.dart';
 import 'store.dart';
 
 class Notify {
@@ -108,6 +110,40 @@ class Notify {
             'tasks', 'Task reminders');
         if (id > 450) break;
       }
+    }
+
+    // Books: weekly summary (Friday 20:00) and stale-book nudges (19:00)
+    final rs = Books.settings;
+    if (rs['weekly'] != false) {
+      for (var i = 0; i < 8; i++) {
+        final d = DateTime(now.year, now.month, now.day).add(Duration(days: i));
+        if (d.weekday == DateTime.friday) {
+          final lines = Books.weeklySummary().split('\n');
+          await _at(id++, DateTime(d.year, d.month, d.day, 20), 'Your weekly reading summary',
+              '${lines.length > 2 ? lines[2] : ''}\nOpen Books → Weekly summary to email it.', 'books', 'Reading');
+          break;
+        }
+      }
+    }
+    final staleDays = ((rs['staleDays'] as num?) ?? 5).toInt();
+    for (final b in Books.all.where((b) => b['shelf'] == 'reading')) {
+      final last = DateTime.tryParse(b['lastOpened'] as String? ?? '');
+      if (last == null) continue;
+      var due = DateTime(last.year, last.month, last.day, 19).add(Duration(days: staleDays));
+      if (due.isBefore(now)) due = DateTime(now.year, now.month, now.day, 19);
+      if (due.isBefore(now)) due = due.add(const Duration(days: 1));
+      await _at(id++, due, 'Pick up "${b['title']}"?',
+          'You haven\'t opened it for a while. ${(Books.progress(b) * 100).round()}% done.', 'books', 'Reading');
+    }
+
+    // Quran: daily reminder if the goal isn't done
+    final qr = (QuranProgress.raw['reminder'] as String?) ?? '21:00';
+    final qp = qr.split(':');
+    for (var i = 0; i < 7; i++) {
+      final d = DateTime(now.year, now.month, now.day).add(Duration(days: i));
+      if (i == 0 && QuranProgress.pagesOn(now) >= QuranProgress.goalPages) continue;
+      await _at(id++, DateTime(d.year, d.month, d.day, int.parse(qp[0]), int.parse(qp[1])), 'Quran goal',
+          'Read your ${QuranProgress.goalPages} pages today. Continue from ${QuranProgress.last}.', 'quran', 'Quran');
     }
 
     // One-off reminders

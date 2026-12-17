@@ -26,6 +26,19 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Cache Quran data and fonts
+        id: qcache
+        uses: actions/cache@v4
+        with:
+          path: |
+            assets/quran
+            assets/fonts
+          key: quran-${{ hashFiles('tool/fetch_quran.py') }}
+
+      - name: Download Quran data and fonts
+        if: steps.qcache.outputs.cache-hit != 'true'
+        run: python3 tool/fetch_quran.py
+
       - name: Create Android project shell
         run: |
           flutter create --org com.haider --project-name all_in_one --platforms android .

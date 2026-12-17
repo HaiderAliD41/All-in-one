@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'backup.dart';
 import 'location.dart';
 import 'notify.dart';
-import 'screens/placeholder.dart';
+import 'quran_data.dart';
+import 'screens/books.dart';
+import 'screens/quran.dart';
 import 'screens/planner.dart';
 import 'screens/salah.dart';
 import 'screens/today.dart';
@@ -62,6 +64,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     }
     await Notify.rescheduleAll();
     await Backup.autoIfDue();
+    Quran.I.load();
   }
 
   @override
@@ -89,11 +92,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final pages = [
       TodayScreen(onOpenTab: go),
-      const PlaceholderScreen(title: 'Books', stage: 'Stage 2',
-          detail: 'EPUB reader, physical books, shelves, highlights, notes, bookmarks, dictionary, offline book search, reading goal and weekly summary.'),
+      const BooksScreen(),
       const SalahScreen(),
-      const PlaceholderScreen(title: 'Quran', stage: 'Stage 3',
-          detail: 'Full Arabic text, Urdu and English translations, downloadable tafsir from quran.com, recitation, juz/surah map, bookmarks, daily goal.'),
+      const QuranScreen(),
       const PlannerScreen(),
     ];
     return Scaffold(
