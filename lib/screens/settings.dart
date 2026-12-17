@@ -47,13 +47,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
           appBar: AppBar(title: const Text('Settings')),
           body: ListView(padding: const EdgeInsets.only(bottom: 40), children: [
             if (_busy) const LinearProgressIndicator(),
+            // ---------------- look ----------------
+            const SectionTitle('Look'),
+            Card(
+              child: Column(children: [
+                ListTile(
+                  leading: const Icon(Icons.person_outline),
+                  title: Text((st['name'] as String?)?.isNotEmpty == true ? st['name'] as String : 'Your name'),
+                  subtitle: Text('Used in the greeting', style: muted(context)),
+                  onTap: () async {
+                    final c = TextEditingController(text: st['name'] as String? ?? '');
+                    final v = await showDialog<String>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Your name'),
+                        content: TextField(controller: c, autofocus: true),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
+                        ],
+                      ),
+                    );
+                    if (v != null) s.setSetting('name', v);
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Theme', style: Theme.of(context).textTheme.bodyLarge),
+                    Text('Auto: bright by day, purple from 75 min before Maghrib, dark an hour after Isha',
+                        style: muted(context)),
+                    const SizedBox(height: 10),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'auto', label: Text('Auto')),
+                        ButtonSegment(value: 'day', label: Text('Day')),
+                        ButtonSegment(value: 'evening', label: Text('Evening')),
+                        ButtonSegment(value: 'night', label: Text('Night')),
+                      ],
+                      selected: {st['themeMode'] as String? ?? 'auto'},
+                      onSelectionChanged: (v) => s.setSetting('themeMode', v.first),
+                    ),
+                  ]),
+                ),
+              ]),
+            ),
             // ---------------- prayer ----------------
             const SectionTitle('Prayer times'),
             Card(
               child: Column(children: [
                 ListTile(
                   title: const Text('Calculation method'),
-                  subtitle: Text(methodById(st['method'] as String).name, style: muted),
+                  subtitle: Text(methodById(st['method'] as String).name, style: muted(context)),
                   onTap: () async {
                     final v = await showDialog<String>(
                       context: context,
@@ -73,7 +118,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 SwitchListTile(
                   title: const Text('Hanafi Asr'),
-                  subtitle: const Text('Off = Shafi / Maliki / Hanbali (earlier Asr)', style: muted),
+                  subtitle: Text('Off = Shafi / Maliki / Hanbali (earlier Asr)', style: muted(context)),
                   value: st['hanafi'] == true,
                   onChanged: (v) {
                     s.setSetting('hanafi', v);
@@ -82,7 +127,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 ListTile(
                   title: Text(st['locName'] as String),
-                  subtitle: const Text('Location used for prayer times', style: muted),
+                  subtitle: Text('Location used for prayer times', style: muted(context)),
                   trailing: TextButton(
                       onPressed: () => _run(() async {
                             final m = await updateLocation(ask: true);
@@ -93,7 +138,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 ExpansionTile(
                   title: const Text('Minute adjustments'),
-                  subtitle: const Text('Shift any prayer to match your masjid', style: muted),
+                  subtitle: Text('Shift any prayer to match your masjid', style: muted(context)),
                   children: [
                     for (final k in ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'])
                       ListTile(
@@ -114,7 +159,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Card(
               child: ListTile(
                 title: Text(toHijri(DateTime.now(), offset: off).label),
-                subtitle: const Text('Adjust to match local moon sighting', style: muted),
+                subtitle: Text('Adjust to match local moon sighting', style: muted(context)),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(icon: const Icon(Icons.remove), onPressed: () => s.setSetting('hijriOffset', off - 1)),
                   Text(off > 0 ? '+$off' : '$off'),
@@ -136,7 +181,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 SwitchListTile(
                   title: const Text('Surah Al-Kahf on Friday'),
-                  subtitle: const Text('20 minutes after Fajr', style: muted),
+                  subtitle: Text('20 minutes after Fajr', style: muted(context)),
                   value: st['kahf'] == true,
                   onChanged: (v) {
                     s.setSetting('kahf', v);
@@ -164,7 +209,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       last == null
                           ? 'No backup yet'
                           : 'Last backup ${DateFormat('d MMM, h:mm a').format(DateTime.parse(last))}',
-                      style: muted),
+                      style: muted(context)),
                   trailing: st['account'] == null
                       ? FilledButton(
                           onPressed: () => _run(() async {
@@ -181,8 +226,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 SwitchListTile(
                   title: const Text('Automatic daily backup'),
-                  subtitle: const Text('Backs up to "All-in-One Backup" in your Drive about once a day, when you open or leave the app',
-                      style: muted),
+                  subtitle: Text('Backs up to "All-in-One Backup" in your Drive about once a day, when you open or leave the app',
+                      style: muted(context)),
                   value: st['autoBackup'] == true,
                   onChanged: (v) => s.setSetting('autoBackup', v),
                 ),
@@ -194,7 +239,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ListTile(
                   leading: const Icon(Icons.cloud_download_outlined),
                   title: const Text('Restore from Drive'),
-                  subtitle: const Text('Replaces the data on this phone with your last backup', style: muted),
+                  subtitle: Text('Replaces the data on this phone with your last backup', style: muted(context)),
                   onTap: () async {
                     final ok = await showDialog<bool>(
                       context: context,
@@ -218,9 +263,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ]),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(20),
-              child: Text('All-in-One · Stage 1 (test build, no backup)', style: muted, textAlign: TextAlign.center),
+              child: Text('All-in-One · Stage 1.1 (test build, no backup)', style: muted(context), textAlign: TextAlign.center),
             ),
           ]),
         );

@@ -8,6 +8,7 @@ import 'screens/planner.dart';
 import 'screens/salah.dart';
 import 'screens/today.dart';
 import 'store.dart';
+import 'theme.dart';
 
 final journalLock = ValueNotifier<bool>(true); // true = locked
 
@@ -18,50 +19,19 @@ Future<void> main() async {
   runApp(const AllInOneApp());
 }
 
-const accent = Color(0xFF4FD1A5);
-
-ThemeData buildTheme() {
-  final base = ThemeData(
-    useMaterial3: true,
-    brightness: Brightness.dark,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: accent,
-      brightness: Brightness.dark,
-      surface: const Color(0xFF111315),
-    ),
-    scaffoldBackgroundColor: const Color(0xFF0B0C0E),
-  );
-  return base.copyWith(
-    cardTheme: CardTheme(
-      color: const Color(0xFF16181B),
-      elevation: 0,
-      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    ),
-    appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF0B0C0E), elevation: 0, centerTitle: false),
-    navigationBarTheme: const NavigationBarThemeData(
-      backgroundColor: Color(0xFF111315),
-      indicatorColor: Color(0x334FD1A5),
-      height: 64,
-    ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: const Color(0xFF1B1E22),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    ),
-  );
-}
-
 class AllInOneApp extends StatelessWidget {
   const AllInOneApp({super.key});
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'All-in-One',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      home: const Shell(),
+    return ValueListenableBuilder<Phase>(
+      valueListenable: phaseController,
+      builder: (context, phase, _) => MaterialApp(
+        title: 'All-in-One',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Pal.forPhase(phase)),
+        themeAnimationDuration: const Duration(milliseconds: 900),
+        home: const Shell(),
+      ),
     );
   }
 }
@@ -102,6 +72,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       Notify.rescheduleAll();
       Backup.autoIfDue();
     } else if (state == AppLifecycleState.resumed) {
+      phaseController.refresh();
       Backup.autoIfDue();
     }
   }

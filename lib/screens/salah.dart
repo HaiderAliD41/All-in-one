@@ -8,12 +8,15 @@ import '../prayer.dart';
 import '../store.dart';
 import '../widgets.dart';
 
-Color statusColor(String? s) => switch (s) {
-      'prayed' => const Color(0xFF4FD1A5),
-      'qaza' => const Color(0xFFE6B450),
-      'missed' => const Color(0xFFEF6B6B),
-      _ => Colors.white38,
-    };
+Color statusColor(BuildContext c, String? s) {
+  final p = Pal.of(c);
+  return switch (s) {
+    'prayed' => p.good,
+    'qaza' => p.warn,
+    'missed' => p.bad,
+    _ => p.muted.withValues(alpha: 0.6),
+  };
+}
 
 IconData statusIcon(String? s) => switch (s) {
       'prayed' => Icons.check_circle,
@@ -25,7 +28,6 @@ IconData statusIcon(String? s) => switch (s) {
 Future<void> showPrayerSheet(BuildContext context, DateTime day, String k) async {
   await showModalBottomSheet(
     context: context,
-    backgroundColor: const Color(0xFF16181B),
     builder: (ctx) => ListenableBuilder(
       listenable: AppStore.I,
       builder: (ctx, _) {
@@ -67,7 +69,7 @@ Future<void> showPrayerSheet(BuildContext context, DateTime day, String k) async
               FilterChip(label: const Text('Sunnah'), selected: r['sun'] == true, onSelected: (_) => s.togglePrayerFlag(day, k, 'sun')),
             ]),
             const SizedBox(height: 8),
-            const Text('Missed prayers add to your qaza count. When you make one up, switch it to "Qaza done".', style: muted),
+            Text('Missed prayers add to your qaza count. When you make one up, switch it to "Qaza done".', style: muted(context)),
           ]),
         );
       },
@@ -114,7 +116,7 @@ class _SalahScreenState extends State<SalahScreen> {
                     child: Column(children: [
                       Text(isToday ? 'Today' : DateFormat('EEE d MMM yyyy').format(_day),
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                      Text(h.label, style: muted),
+                      Text(h.label, style: muted(context)),
                     ]),
                   ),
                 ),
@@ -129,9 +131,9 @@ class _SalahScreenState extends State<SalahScreen> {
                   if (k == 'sunrise')
                     ListTile(
                       dense: true,
-                      leading: const Icon(Icons.wb_twilight, color: Colors.white38),
-                      title: const Text('Sunrise', style: TextStyle(color: Colors.white54)),
-                      trailing: Text(DateFormat.jm().format(times[k]), style: muted),
+                      leading: Icon(Icons.wb_twilight, color: Pal.of(context).muted),
+                      title: Text('Sunrise', style: TextStyle(color: Pal.of(context).muted)),
+                      trailing: Text(DateFormat.jm().format(times[k]), style: muted(context)),
                     )
                   else
                     _PrayerRow(day: _day, k: k, time: times[k]),
@@ -169,12 +171,12 @@ class _SalahScreenState extends State<SalahScreen> {
               child: Column(children: [
                 ListTile(
                   title: const Text('Old qaza (before using the app)'),
-                  subtitle: Text('${(s.data['qaza'] as Map)['initial']} prayers', style: muted),
+                  subtitle: Text('${(s.data['qaza'] as Map)['initial']} prayers', style: muted(context)),
                   trailing: _PlusMinus(onMinus: () => s.adjustQaza('initial', -1), onPlus: () => s.adjustQaza('initial', 1)),
                 ),
                 ListTile(
                   title: const Text('Made up (old qaza)'),
-                  subtitle: Text('${(s.data['qaza'] as Map)['madeUpOld']} prayers', style: muted),
+                  subtitle: Text('${(s.data['qaza'] as Map)['madeUpOld']} prayers', style: muted(context)),
                   trailing: _PlusMinus(onMinus: () => s.adjustQaza('madeUpOld', -1), onPlus: () => s.adjustQaza('madeUpOld', 1)),
                 ),
               ]),
@@ -184,7 +186,7 @@ class _SalahScreenState extends State<SalahScreen> {
                 leading: const Icon(Icons.my_location),
                 title: Text(s.settings['locName'] as String),
                 subtitle: Text('${methodById(s.settings['method'] as String).name} · ${s.settings['hanafi'] == true ? 'Hanafi' : 'Shafi'} Asr',
-                    style: muted),
+                    style: muted(context)),
                 trailing: TextButton(
                   child: const Text('Update'),
                   onPressed: () async {
@@ -228,11 +230,11 @@ class _PrayerRow extends StatelessWidget {
     ];
     return ListTile(
       leading: IconButton(
-        icon: Icon(statusIcon(st), color: statusColor(st), size: 28),
+        icon: Icon(statusIcon(st), color: statusColor(context, st), size: 28),
         onPressed: () => st == null ? s.setPrayerStatus(day, k, 'prayed') : showPrayerSheet(context, day, k),
       ),
       title: Text(prayerNames[k]!, style: const TextStyle(fontSize: 16)),
-      subtitle: extras.isEmpty ? null : Text(extras.join(' · '), style: muted),
+      subtitle: extras.isEmpty ? null : Text(extras.join(' · '), style: muted(context)),
       trailing: Text(DateFormat.jm().format(time), style: const TextStyle(fontSize: 15)),
       onTap: () => showPrayerSheet(context, day, k),
     );
@@ -245,8 +247,8 @@ class _Stat extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Expanded(
         child: Column(children: [
-          Text(v, style: TextStyle(fontSize: 26, color: Theme.of(context).colorScheme.primary)),
-          Text(label, textAlign: TextAlign.center, style: muted),
+          Text(v, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.primary)),
+          Text(label, textAlign: TextAlign.center, style: muted(context)),
         ]),
       );
 }
@@ -271,15 +273,15 @@ class _WeekGrid extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(children: [
-            SizedBox(width: 64, child: Text(prayerNames[k]!, style: const TextStyle(fontSize: 12, color: Colors.white54))),
+            SizedBox(width: 64, child: Text(prayerNames[k]!, style: TextStyle(fontSize: 12, color: Pal.of(context).muted))),
             for (final d in days)
               Expanded(
                 child: Container(
                   height: 14,
                   margin: const EdgeInsets.symmetric(horizontal: 2),
                   decoration: BoxDecoration(
-                    color: statusColor(s.peek(d, k)['s'] as String?).withOpacity(
-                        s.peek(d, k)['s'] == null ? 0.15 : 0.9),
+                    color: statusColor(context, s.peek(d, k)['s'] as String?).withValues(
+                        alpha: s.peek(d, k)['s'] == null ? 0.25 : 0.9),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
@@ -289,7 +291,7 @@ class _WeekGrid extends StatelessWidget {
       Row(children: [
         const SizedBox(width: 64),
         for (final d in days)
-          Expanded(child: Center(child: Text(DateFormat('E').format(d).substring(0, 1), style: muted))),
+          Expanded(child: Center(child: Text(DateFormat('E').format(d).substring(0, 1), style: muted(context)))),
       ]),
     ]);
   }

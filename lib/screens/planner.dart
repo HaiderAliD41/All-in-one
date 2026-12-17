@@ -60,16 +60,16 @@ class TasksView extends StatelessWidget {
         return ListView(padding: const EdgeInsets.only(bottom: 80), children: [
           const SizedBox(height: 8),
           const QuickAdd(),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
-            child: Text('Tip: one task per line, or separate with ";". Try "gym every mon wed fri 6pm".', style: muted),
+            child: Text('Tip: one task per line, or separate with ";". Try "gym every mon wed fri 6pm".', style: muted(context)),
           ),
           SectionTitle('Today · ${DateFormat('EEE d MMM').format(now)}',
               trailing: IconButton(icon: const Icon(Icons.add), onPressed: () => showTaskEditor(context))),
           if (today.isEmpty)
-            const Padding(padding: EdgeInsets.fromLTRB(20, 4, 20, 8), child: Text('All clear.', style: muted))
+            Padding(padding: EdgeInsets.fromLTRB(20, 4, 20, 8), child: Text('All clear.', style: muted(context)))
           else
-            Card(child: Column(children: [for (final t in today) TaskTile(task: t, day: now)])),
+            Card(clipBehavior: Clip.antiAlias, child: Column(children: [for (final t in today) SwipeTask(task: t, day: now)])),
           if (upcoming.isNotEmpty) ...[
             const SectionTitle('Next 7 days'),
             Card(
@@ -90,7 +90,7 @@ class TasksView extends StatelessWidget {
                   dense: true,
                   leading: const Icon(Icons.repeat, size: 20),
                   title: Text(t['title'] as String),
-                  subtitle: Text('${taskWhen(t, now)} · done ${_last7(s, t)}/7 days', style: muted),
+                  subtitle: Text('${taskWhen(t, now)} · done ${_last7(s, t)}/7 days', style: muted(context)),
                   onTap: () => showTaskEditor(context, task: t),
                 ),
             ])),
@@ -144,7 +144,7 @@ class JournalGate extends StatelessWidget {
         if (!locked) return const JournalView();
         return Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.lock_outline, size: 48, color: Colors.white54),
+            Icon(Icons.lock_outline, size: 48, color: Pal.of(context).muted),
             const SizedBox(height: 12),
             const Text('Journal is locked'),
             const SizedBox(height: 16),
@@ -228,7 +228,7 @@ class _JournalViewState extends State<JournalView> {
       Card(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Text(daySummary(s, _day), style: muted),
+          child: Text(daySummary(s, _day), style: muted(context)),
         ),
       ),
       Padding(
@@ -251,7 +251,7 @@ class _JournalViewState extends State<JournalView> {
                 dense: true,
                 title: Text(DateFormat('EEE d MMM yyyy').format(parseDay(k))),
                 subtitle: Text((s.journal[k]['text'] as String).replaceAll('\n', ' '),
-                    maxLines: 2, overflow: TextOverflow.ellipsis, style: muted),
+                    maxLines: 2, overflow: TextOverflow.ellipsis, style: muted(context)),
                 onTap: () => _go(parseDay(k)),
               ),
           ]),

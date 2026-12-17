@@ -31,7 +31,7 @@ class EventsScreen extends StatelessWidget {
           body: ListView(padding: const EdgeInsets.only(bottom: 90), children: [
             SwitchListTile(
               title: const Text('Show phone calendar events'),
-              subtitle: const Text('Reads events from your phone / Google Calendar', style: muted),
+              subtitle: Text('Reads events from your phone / Google Calendar', style: muted(context)),
               value: s.settings['phoneCalendar'] == true,
               onChanged: (v) async {
                 if (v && !await ensureCalendarPermission()) {
@@ -43,16 +43,16 @@ class EventsScreen extends StatelessWidget {
             ),
             const SectionTitle('My events'),
             if (list.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
-                child: Text('Add birthdays, anniversaries and other dates. Yearly ones repeat automatically.', style: muted),
+                child: Text('Add birthdays, anniversaries and other dates. Yearly ones repeat automatically.', style: muted(context)),
               ),
             for (final e in list)
               Card(
                 child: ListTile(
                   leading: Icon(e['yearly'] == true ? Icons.cake_outlined : Icons.event_outlined),
                   title: Text(e['title'] as String),
-                  subtitle: Text(_sub(e, now), style: muted),
+                  subtitle: Text(_sub(e, now), style: muted(context)),
                   trailing: IconButton(
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () {
@@ -84,7 +84,6 @@ class EventsScreen extends StatelessWidget {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF16181B),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => Padding(
           padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 18),
@@ -108,7 +107,7 @@ class EventsScreen extends StatelessWidget {
               value: yearly,
               onChanged: (v) => setS(() => yearly = v),
             ),
-            const Text('Remind me', style: muted),
+            Text('Remind me', style: muted(context)),
             Wrap(spacing: 8, children: [
               for (final d in [0, 1, 3, 7])
                 FilterChip(

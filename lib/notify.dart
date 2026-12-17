@@ -55,6 +55,15 @@ class Notify {
     await _p.show(9999, title, body, _details('general', 'General'));
   }
 
+  /// One-off reminder (e.g. Tahajjud tonight); kept across reschedules.
+  static Future<void> scheduleOne(DateTime when, String title, String body) async {
+    final s = AppStore.I;
+    final list = List<dynamic>.from((s.settings['oneOffs'] as List?) ?? []);
+    list.add({'when': when.toIso8601String(), 'title': title, 'body': body});
+    s.setSetting('oneOffs', list);
+    await rescheduleAll();
+  }
+
   /// Rebuild every scheduled notification for the next 7 days.
   static Future<void> rescheduleAll() async {
     if (!_ready) return;
@@ -100,6 +109,17 @@ class Notify {
         if (id > 450) break;
       }
     }
+
+    // One-off reminders
+    final keep = <dynamic>[];
+    for (final o in (s.settings['oneOffs'] as List?) ?? []) {
+      final when = DateTime.parse(o['when'] as String);
+      if (when.isAfter(now)) {
+        keep.add(o);
+        await _at(id++, when, o['title'] as String, o['body'] as String, 'reminders', 'Reminders');
+      }
+    }
+    s.settings['oneOffs'] = keep;
 
     // In-app events: remind N days before, at 9:00
     for (final e in s.events) {

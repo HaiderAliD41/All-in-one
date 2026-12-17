@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 class PlaceholderScreen extends StatelessWidget {
   final String title, stage, detail;
   const PlaceholderScreen({super.key, required this.title, required this.stage, required this.detail});
@@ -16,7 +18,7 @@ class PlaceholderScreen extends StatelessWidget {
             const SizedBox(height: 16),
             Text('Coming in $stage', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 8),
-            Text(detail, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60)),
+            Text(detail, textAlign: TextAlign.center, style: TextStyle(color: Pal.of(context).muted)),
           ]),
         ),
       ),

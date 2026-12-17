@@ -1,17 +1,63 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../content.dart';
 import '../events_src.dart';
 import '../hijri.dart';
+import '../notify.dart';
 import '../prayer.dart';
 import '../store.dart';
+import '../theme.dart';
 import '../widgets.dart';
 import 'events.dart';
 import 'salah.dart';
 import 'settings.dart';
+
+/// The prayer "window" we're in right now.
+class PrayerWindow {
+  final String? key; // fajr/dhuhr/asr/maghrib/isha, null between sunrise and dhuhr
+  final String label;
+  final DateTime start, end;
+  final DateTime prayerDay; // which day's record this prayer belongs to
+  PrayerWindow(this.key, this.label, this.start, this.end, this.prayerDay);
+  double progress(DateTime now) =>
+      (now.difference(start).inSeconds / math.max(1, end.difference(start).inSeconds)).clamp(0.0, 1.0);
+}
+
+PrayerWindow currentWindow(DateTime now) {
+  final s = AppStore.I;
+  final today = DateTime(now.year, now.month, now.day);
+  final y = s.timesFor(today.subtract(const Duration(days: 1)));
+  final t = s.timesFor(today);
+  final n = s.timesFor(today.add(const Duration(days: 1)));
+  if (now.isBefore(t['fajr'])) return PrayerWindow('isha', 'Isha', y['isha'], t['fajr'], today.subtract(const Duration(days: 1)));
+  if (now.isBefore(t['sunrise'])) return PrayerWindow('fajr', 'Fajr', t['fajr'], t['sunrise'], today);
+  if (now.isBefore(t['dhuhr'])) return PrayerWindow(null, 'Duha', t['sunrise'], t['dhuhr'], today);
+  if (now.isBefore(t['asr'])) return PrayerWindow('dhuhr', 'Zuhr', t['dhuhr'], t['asr'], today);
+  if (now.isBefore(t['maghrib'])) return PrayerWindow('asr', 'Asr', t['asr'], t['maghrib'], today);
+  if (now.isBefore(t['isha'])) return PrayerWindow('maghrib', 'Maghrib', t['maghrib'], t['isha'], today);
+  return PrayerWindow('isha', 'Isha', t['isha'], n['fajr'], today);
+}
+
+/// Makruh (disliked) times for voluntary prayer, if we're in one now.
+String? makruhNow(DateTime now) {
+  final t = AppStore.I.timesFor(now);
+  final sunset = t['maghrib'].subtract(const Duration(minutes: 1));
+  if (now.isAfter(t['sunrise']) && now.isBefore(t['sunrise'].add(const Duration(minutes: 15)))) {
+    return 'Sunrise: avoid voluntary prayer until ${DateFormat.jm().format(t['sunrise'].add(const Duration(minutes: 15)))}';
+  }
+  if (now.isAfter(t['dhuhr'].subtract(const Duration(minutes: 10))) && now.isBefore(t['dhuhr'])) {
+    return 'Zawal: avoid voluntary prayer until ${DateFormat.jm().format(t['dhuhr'])}';
+  }
+  if (now.isAfter(sunset.subtract(const Duration(minutes: 15))) && now.isBefore(t['maghrib'])) {
+    return 'Sun is setting: avoid voluntary prayer until Maghrib';
+  }
+  return null;
+}
 
 class TodayScreen extends StatefulWidget {
   final void Function(int) onOpenTab;
@@ -23,6 +69,7 @@ class TodayScreen extends StatefulWidget {
 class _TodayScreenState extends State<TodayScreen> {
   Timer? _tick;
   Future<List<Upcoming>>? _events;
+  final _page = PageController(viewportFraction: 0.92);
 
   @override
   void initState() {
@@ -30,7 +77,7 @@ class _TodayScreenState extends State<TodayScreen> {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
-    _events = upcomingEvents();
+    _events = upcomingEvents(days: 60);
     AppStore.I.addListener(_onStore);
   }
 
@@ -41,198 +88,699 @@ class _TodayScreenState extends State<TodayScreen> {
   @override
   void dispose() {
     _tick?.cancel();
+    _page.dispose();
     AppStore.I.removeListener(_onStore);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = Pal.of(context);
     final s = AppStore.I;
     final now = DateTime.now();
-    final h = toHijri(now, offset: (s.settings['hijriOffset'] as num).toInt());
+    final win = currentWindow(now);
     final next = s.nextPrayer();
-    final left = next.value.difference(now);
-    final rem = reminderFor(now);
+    final makruh = makruhNow(now);
     final tasks = s.tasksForDay(now);
-    final times = s.timesFor(now);
+    final tasksDone = tasks.where((t) => s.isDoneOn(t, now)).length;
 
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 72,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(DateFormat('EEEE, d MMMM').format(now), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-          Text(h.label, style: muted),
-        ]),
-        actions: [
-          IconButton(
-              icon: const Icon(Icons.settings_outlined),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()))),
-        ],
-      ),
       body: RefreshIndicator(
         onRefresh: () async {
-          setState(() => _events = upcomingEvents());
+          setState(() => _events = upcomingEvents(days: 60));
           await _events;
         },
-        child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-          // ---- next prayer ----
-          Card(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => widget.onOpenTab(2),
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Text('Next: ${prayerNames[next.key]}', style: const TextStyle(fontSize: 16, color: Colors.white70)),
-                    const Spacer(),
-                    Text(DateFormat.jm().format(next.value), style: const TextStyle(fontSize: 16, color: Colors.white70)),
-                  ]),
-                  const SizedBox(height: 6),
-                  Text(_fmt(left),
-                      style: TextStyle(
-                          fontSize: 40, fontWeight: FontWeight.w300, color: Theme.of(context).colorScheme.primary,
-                          fontFeatures: const [FontFeature.tabularFigures()])),
-                  const SizedBox(height: 12),
-                  _PrayerStrip(day: now, times: times),
+        child: CustomScrollView(slivers: [
+          SliverToBoxAdapter(
+            child: _SkyHeader(
+              now: now,
+              onSettings: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+              onTap: () => showDayDetails(context, now),
+            ),
+          ),
+          SliverList(
+            delegate: SliverChildListDelegate([
+              // ---------------- prayer hero ----------------
+              _PrayerHero(win: win, next: next, now: now, onOpenSalah: () => widget.onOpenTab(2)),
+              if (makruh != null)
+                Card(
+                  color: p.warn.withValues(alpha: 0.15),
+                  child: ListTile(
+                    leading: Icon(Icons.wb_twilight, color: p.warn),
+                    title: Text(makruh, style: TextStyle(color: p.text, fontSize: 14)),
+                  ),
+                ),
+              // ---------------- stats ----------------
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                child: Row(children: [
+                  _StatTile(
+                    label: 'Salah today',
+                    value: '${s.prayedCount(now)}/5',
+                    progress: s.prayedCount(now) / 5,
+                    icon: Icons.mosque_outlined,
+                    onTap: () => widget.onOpenTab(2),
+                  ),
+                  _StatTile(
+                    label: 'Tasks',
+                    value: '$tasksDone/${tasks.length}',
+                    progress: tasks.isEmpty ? 0 : tasksDone / tasks.length,
+                    icon: Icons.check_circle_outline,
+                    onTap: () => widget.onOpenTab(4),
+                  ),
+                  _StatTile(
+                    label: 'Streak',
+                    value: '${s.salahStreak()}d',
+                    icon: Icons.local_fire_department_outlined,
+                    color: p.accent,
+                    onTap: () => widget.onOpenTab(2),
+                  ),
+                  _StatTile(
+                    label: 'Qaza',
+                    value: '${s.qazaOutstanding}',
+                    icon: Icons.history,
+                    color: s.qazaOutstanding > 0 ? p.warn : p.good,
+                    onTap: () => widget.onOpenTab(2),
+                  ),
                 ]),
               ),
-            ),
-          ),
-          // ---- daily reminder ----
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(rem.isAyah ? 'AYAH OF THE DAY' : 'HADITH OF THE DAY',
-                    style: const TextStyle(fontSize: 11, letterSpacing: 1.2, color: Colors.white54)),
-                const SizedBox(height: 8),
-                Text('"${rem.text}"', style: const TextStyle(fontSize: 16, height: 1.45)),
-                const SizedBox(height: 8),
-                Text(rem.ref, style: muted),
-              ]),
-            ),
-          ),
-          // ---- tasks ----
-          SectionTitle("Today's tasks",
-              trailing: TextButton(onPressed: () => widget.onOpenTab(4), child: const Text('All'))),
-          const QuickAdd(),
-          if (tasks.isEmpty)
-            const Padding(padding: EdgeInsets.fromLTRB(20, 4, 20, 4), child: Text('Nothing for today.', style: muted))
-          else
-            Card(child: Column(children: [for (final t in tasks.take(8)) TaskTile(task: t, day: now)])),
-          // ---- stage placeholders ----
-          Card(
-            child: Row(children: [
-              Expanded(
-                child: ListTile(
-                  leading: const Icon(Icons.auto_stories_outlined),
-                  title: const Text('Quran goal'),
-                  subtitle: const Text('Stage 3', style: muted),
-                  onTap: () => widget.onOpenTab(3),
-                ),
+              // ---------------- countdowns ----------------
+              FutureBuilder<List<Upcoming>>(
+                future: _events,
+                builder: (ctx, snap) => _Countdowns(now: now, events: snap.data ?? const []),
               ),
-              Expanded(
-                child: ListTile(
-                  leading: const Icon(Icons.menu_book_outlined),
-                  title: const Text('Current book'),
-                  subtitle: const Text('Stage 2', style: muted),
-                  onTap: () => widget.onOpenTab(1),
-                ),
-              ),
-            ]),
-          ),
-          // ---- upcoming events ----
-          SectionTitle('Upcoming',
-              trailing: TextButton(
-                  onPressed: () async {
-                    await Navigator.push(context, MaterialPageRoute(builder: (_) => const EventsScreen()));
-                    setState(() => _events = upcomingEvents());
+              // ---------------- daily reminder (swipe) ----------------
+              SizedBox(
+                height: 168,
+                child: PageView.builder(
+                  controller: _page,
+                  reverse: true,
+                  itemBuilder: (ctx, i) {
+                    final d = now.subtract(Duration(days: i));
+                    final r = reminderFor(d);
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                      child: GestureDetector(
+                        onLongPress: () {
+                          Clipboard.setData(ClipboardData(text: '"${r.text}" (${r.ref})'));
+                          toast(ctx, 'Copied');
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [p.primary.withValues(alpha: 0.22), p.accent.withValues(alpha: 0.14)],
+                            ),
+                          ),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Row(children: [
+                              Icon(r.isAyah ? Icons.auto_stories : Icons.format_quote, size: 16, color: p.primary),
+                              const SizedBox(width: 6),
+                              Text(
+                                  i == 0
+                                      ? (r.isAyah ? 'AYAH OF THE DAY' : 'HADITH OF THE DAY')
+                                      : DateFormat('EEE d MMM').format(d).toUpperCase(),
+                                  style: TextStyle(fontSize: 11, letterSpacing: 1.2, color: p.muted)),
+                              const Spacer(),
+                              if (i == 0) Text('swipe ›', style: TextStyle(fontSize: 11, color: p.muted)),
+                            ]),
+                            const SizedBox(height: 10),
+                            Expanded(
+                              child: Text('"${r.text}"',
+                                  style: TextStyle(fontSize: 16, height: 1.4, color: p.text),
+                                  overflow: TextOverflow.fade),
+                            ),
+                            Text(r.ref, style: muted(ctx)),
+                          ]),
+                        ),
+                      ),
+                    );
                   },
-                  child: const Text('Manage'))),
-          FutureBuilder<List<Upcoming>>(
-            future: _events,
-            builder: (ctx, snap) {
-              final list = snap.data ?? [];
-              if (list.isEmpty) {
-                return const Padding(
-                    padding: EdgeInsets.fromLTRB(20, 4, 20, 4), child: Text('Nothing in the next 30 days.', style: muted));
-              }
-              return Card(
-                child: Column(children: [
-                  for (final e in list.take(10))
-                    ListTile(
-                      dense: true,
-                      leading: Icon(
-                          e.source == 'islamic'
-                              ? Icons.nightlight_outlined
-                              : e.source == 'phone'
-                                  ? Icons.calendar_month_outlined
-                                  : Icons.cake_outlined,
-                          size: 20),
-                      title: Text(e.title),
-                      trailing: Text(_rel(e.date), style: muted),
+                ),
+              ),
+              // ---------------- tasks ----------------
+              SectionTitle("Today's tasks",
+                  trailing: TextButton(onPressed: () => widget.onOpenTab(4), child: const Text('All tasks'))),
+              if (tasks.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: tasksDone / tasks.length,
+                      minHeight: 6,
+                      backgroundColor: p.faint,
+                      color: p.primary,
                     ),
+                  ),
+                ),
+              const QuickAdd(),
+              if (tasks.isEmpty)
+                Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 4), child: Text('Nothing for today. Add something above.', style: muted(context)))
+              else
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(children: [for (final t in tasks.take(10)) SwipeTask(task: t, day: now)]),
+                ),
+              if (tasks.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
+                  child: Text('Swipe right to complete · left to delete', style: muted(context).copyWith(fontSize: 11)),
+                ),
+              // ---------------- coming soon ----------------
+              Card(
+                child: Row(children: [
+                  Expanded(
+                    child: ListTile(
+                      leading: Icon(Icons.auto_stories_outlined, color: p.primary),
+                      title: const Text('Quran'),
+                      subtitle: Text('Stage 3', style: muted(context)),
+                      onTap: () => widget.onOpenTab(3),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListTile(
+                      leading: Icon(Icons.menu_book_outlined, color: p.primary),
+                      title: const Text('Books'),
+                      subtitle: Text('Stage 2', style: muted(context)),
+                      onTap: () => widget.onOpenTab(1),
+                    ),
+                  ),
                 ]),
-              );
-            },
+              ),
+              // ---------------- upcoming ----------------
+              SectionTitle('Upcoming',
+                  trailing: TextButton(
+                      onPressed: () async {
+                        await Navigator.push(context, MaterialPageRoute(builder: (_) => const EventsScreen()));
+                        setState(() => _events = upcomingEvents(days: 60));
+                      },
+                      child: const Text('Manage'))),
+              FutureBuilder<List<Upcoming>>(
+                future: _events,
+                builder: (ctx, snap) {
+                  final list = (snap.data ?? []).where((e) => e.date.difference(now).inDays <= 30).toList();
+                  if (list.isEmpty) {
+                    return Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                        child: Text('Nothing in the next 30 days.', style: muted(ctx)));
+                  }
+                  return Card(
+                    child: Column(children: [
+                      for (final e in list.take(10))
+                        ListTile(
+                          dense: true,
+                          leading: CircleAvatar(
+                            radius: 16,
+                            backgroundColor: _srcColor(p, e.source).withValues(alpha: 0.18),
+                            child: Icon(_srcIcon(e.source), size: 16, color: _srcColor(p, e.source)),
+                          ),
+                          title: Text(e.title),
+                          trailing: Text(relDay(e.date), style: muted(ctx)),
+                        ),
+                    ]),
+                  );
+                },
+              ),
+              const SizedBox(height: 28),
+            ]),
           ),
         ]),
       ),
     );
   }
 
-  String _fmt(Duration d) {
-    if (d.isNegative) d = Duration.zero;
-    final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
-    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  IconData _srcIcon(String s) =>
+      s == 'islamic' ? Icons.nightlight_outlined : s == 'phone' ? Icons.calendar_month_outlined : Icons.cake_outlined;
+  Color _srcColor(Pal p, String s) => s == 'islamic' ? p.primary : s == 'phone' ? p.accent : p.bad;
+}
+
+String relDay(DateTime d) {
+  final today = DateTime.now();
+  final diff = DateTime(d.year, d.month, d.day).difference(DateTime(today.year, today.month, today.day)).inDays;
+  if (diff == 0) return 'Today';
+  if (diff == 1) return 'Tomorrow';
+  if (diff < 7) return DateFormat('EEEE').format(d);
+  return 'in $diff days · ${DateFormat('d MMM').format(d)}';
+}
+
+String fmtDur(Duration d, {bool secs = true}) {
+  if (d.isNegative) d = Duration.zero;
+  final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
+  if (!secs) return h > 0 ? '${h}h ${m}m' : '${m}m';
+  return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+}
+
+// =====================================================================
+// Sky header with the sun / moon moving along an arc
+// =====================================================================
+class _SkyHeader extends StatelessWidget {
+  final DateTime now;
+  final VoidCallback onSettings, onTap;
+  const _SkyHeader({required this.now, required this.onSettings, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final s = AppStore.I;
+    final t = s.timesFor(now);
+    final h = toHijri(now, offset: (s.settings['hijriOffset'] as num).toInt());
+    final name = (s.settings['name'] as String?)?.trim() ?? '';
+    final greet = switch (p.phase) {
+      Phase.day => now.hour < 12 ? 'Good morning' : 'Good afternoon',
+      Phase.evening => 'Good evening',
+      Phase.night => now.hour < 5 ? 'Peaceful night' : 'Good night',
+    };
+    final onSky = p.isLight ? const Color(0xFF12324A) : Colors.white;
+    double frac;
+    bool sun;
+    if (now.isAfter(t['sunrise']) && now.isBefore(t['maghrib'])) {
+      sun = true;
+      frac = now.difference(t['sunrise']).inSeconds / t['maghrib'].difference(t['sunrise']).inSeconds;
+    } else {
+      sun = false;
+      final start = now.isBefore(t['sunrise']) ? s.timesFor(now.subtract(const Duration(days: 1)))['maghrib'] : t['maghrib'];
+      final end = now.isBefore(t['sunrise']) ? t['sunrise'] : s.timesFor(now.add(const Duration(days: 1)))['sunrise'];
+      frac = now.difference(start).inSeconds / end.difference(start).inSeconds;
+    }
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: p.sky),
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+        ),
+        padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 8, 8, 14),
+        child: Stack(children: [
+          Positioned.fill(child: CustomPaint(painter: _ArcPainter(frac.clamp(0.0, 1.0), sun, onSky, p.phase))),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                child: Text(name.isEmpty ? greet : '$greet, $name',
+                    style: TextStyle(color: onSky.withValues(alpha: 0.85), fontSize: 15)),
+              ),
+              IconButton(icon: Icon(Icons.settings_outlined, color: onSky), onPressed: onSettings),
+            ]),
+            Text(DateFormat('EEEE, d MMMM').format(now),
+                style: TextStyle(color: onSky, fontSize: 26, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 2),
+            Text(h.label, style: TextStyle(color: onSky.withValues(alpha: 0.8), fontSize: 14)),
+            const SizedBox(height: 46),
+            Row(children: [
+              Icon(Icons.wb_sunny_outlined, size: 15, color: onSky.withValues(alpha: 0.75)),
+              Text('  ${DateFormat.jm().format(t['sunrise'])}', style: TextStyle(color: onSky.withValues(alpha: 0.75), fontSize: 12)),
+              const Spacer(),
+              Text('Tap for Ishraq, Zawal, Tahajjud', style: TextStyle(color: onSky.withValues(alpha: 0.6), fontSize: 11)),
+              const Spacer(),
+              Text('${DateFormat.jm().format(t['maghrib'])}  ', style: TextStyle(color: onSky.withValues(alpha: 0.75), fontSize: 12)),
+              Icon(Icons.nights_stay_outlined, size: 15, color: onSky.withValues(alpha: 0.75)),
+              const SizedBox(width: 12),
+            ]),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+class _ArcPainter extends CustomPainter {
+  final double frac;
+  final bool sun;
+  final Color c;
+  final Phase phase;
+  _ArcPainter(this.frac, this.sun, this.c, this.phase);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (phase != Phase.day) {
+      final rnd = math.Random(7);
+      final sp = Paint()..color = Colors.white.withValues(alpha: phase == Phase.night ? 0.55 : 0.3);
+      for (var i = 0; i < 40; i++) {
+        canvas.drawCircle(Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height * 0.7),
+            rnd.nextDouble() * 1.3 + 0.3, sp);
+      }
+    }
+    const left = 18.0;
+    final right = size.width - 26.0, base = size.height - 30;
+    final top = size.height * 0.48;
+    final path = Path()..moveTo(left, base);
+    path.quadraticBezierTo((left + right) / 2, top - (base - top), right, base);
+    final dash = Paint()
+      ..color = c.withValues(alpha: 0.35)
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    for (final m in path.computeMetrics()) {
+      var d = 0.0;
+      while (d < m.length) {
+        canvas.drawPath(m.extractPath(d, d + 6), dash);
+        d += 11;
+      }
+      final pos = m.getTangentForOffset(m.length * frac)!.position;
+      final glow = Paint()
+        ..color = (sun ? const Color(0xFFFFD36B) : Colors.white).withValues(alpha: 0.35)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14);
+      canvas.drawCircle(pos, 16, glow);
+      if (sun) {
+        canvas.drawCircle(pos, 10, Paint()..color = const Color(0xFFFFC83D));
+      } else {
+        canvas.drawCircle(pos, 9, Paint()..color = const Color(0xFFF1F0E8));
+        canvas.drawCircle(pos + const Offset(4, -3), 8, Paint()..color = Pal.forPhase(phase).sky[1]);
+      }
+    }
   }
 
-  String _rel(DateTime d) {
-    final today = DateTime.now();
-    final diff = DateTime(d.year, d.month, d.day).difference(DateTime(today.year, today.month, today.day)).inDays;
-    if (diff == 0) return 'Today';
-    if (diff == 1) return 'Tomorrow';
-    if (diff < 7) return DateFormat('EEEE').format(d);
-    return DateFormat('d MMM').format(d);
+  @override
+  bool shouldRepaint(covariant _ArcPainter oldDelegate) =>
+      oldDelegate.frac != frac || oldDelegate.sun != sun || oldDelegate.c != c;
+}
+
+// =====================================================================
+// Prayer hero: countdown ring + current window + quick mark
+// =====================================================================
+class _PrayerHero extends StatelessWidget {
+  final PrayerWindow win;
+  final MapEntry<String, DateTime> next;
+  final DateTime now;
+  final VoidCallback onOpenSalah;
+  const _PrayerHero({required this.win, required this.next, required this.now, required this.onOpenSalah});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final s = AppStore.I;
+    final rec = win.key == null ? const {} : s.peek(win.prayerDay, win.key!);
+    final st = rec['s'] as String?;
+    final left = next.value.difference(now);
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onOpenSalah,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+          child: Column(children: [
+            Row(children: [
+              SizedBox(
+                width: 118,
+                height: 118,
+                child: CustomPaint(
+                  painter: _RingPainter(win.progress(now), p.primary, p.faint),
+                  child: Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(fmtDur(left),
+                          style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                              color: p.text,
+                              fontFeatures: const [FontFeature.tabularFigures()])),
+                      Text('to ${prayerNames[next.key]}', style: muted(context).copyWith(fontSize: 12)),
+                    ]),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(win.key == null ? 'DUHA TIME' : 'NOW', style: TextStyle(fontSize: 11, letterSpacing: 1.3, color: p.muted)),
+                  Text(win.key == null ? 'No fard prayer' : win.label,
+                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: p.text)),
+                  Text(
+                      win.key == null
+                          ? 'Zuhr at ${DateFormat.jm().format(win.end)}'
+                          : 'until ${DateFormat.jm().format(win.end)} · ${fmtDur(win.end.difference(now), secs: false)} left',
+                      style: muted(context)),
+                  const SizedBox(height: 10),
+                  if (win.key != null && st == null)
+                    FilledButton.icon(
+                      icon: const Icon(Icons.check, size: 18),
+                      label: Text('Mark ${win.label} prayed'),
+                      onPressed: () {
+                        HapticFeedback.mediumImpact();
+                        s.setPrayerStatus(win.prayerDay, win.key!, 'prayed');
+                        toast(context, '${win.label} prayed at ${hhmm(DateTime.now())}');
+                      },
+                    )
+                  else if (win.key != null)
+                    Wrap(spacing: 6, runSpacing: 4, children: [
+                      Chip(
+                        avatar: Icon(statusIcon(st), size: 16, color: statusColor(context, st)),
+                        label: Text(st == 'prayed' ? 'Prayed ${rec['t'] ?? ''}' : '$st'),
+                      ),
+                      FilterChip(
+                        label: const Text('Jamaat'),
+                        selected: rec['j'] == true,
+                        onSelected: (_) => s.togglePrayerFlag(win.prayerDay, win.key!, 'j'),
+                      ),
+                    ]),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 14),
+            _PrayerStrip(day: now, current: win.prayerDay.day == now.day ? win.key : null),
+          ]),
+        ),
+      ),
+    );
   }
+}
+
+class _RingPainter extends CustomPainter {
+  final double v;
+  final Color fg, bg;
+  _RingPainter(this.v, this.fg, this.bg);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Rect.fromLTWH(6, 6, size.width - 12, size.height - 12);
+    final base = Paint()
+      ..color = bg
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(r, 0, math.pi * 2, false, base);
+    final fgP = Paint()
+      ..color = fg
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(r, -math.pi / 2, math.pi * 2 * v, false, fgP);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter oldDelegate) =>
+      oldDelegate.v != v || oldDelegate.fg != fg || oldDelegate.bg != bg;
 }
 
 class _PrayerStrip extends StatelessWidget {
   final DateTime day;
-  final DayTimes times;
-  const _PrayerStrip({required this.day, required this.times});
+  final String? current;
+  const _PrayerStrip({required this.day, required this.current});
 
   @override
   Widget build(BuildContext context) {
+    final p = Pal.of(context);
     final s = AppStore.I;
-    return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+    final times = s.timesFor(day);
+    return Row(children: [
       for (final k in prayerKeys)
-        Builder(builder: (ctx) {
-          final st = s.peek(day, k)['s'] as String?;
-          final c = statusColor(st);
-          return InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () {
-              if (st == null) {
-                s.setPrayerStatus(day, k, 'prayed');
-                toast(ctx, '${prayerNames[k]} marked prayed at ${hhmm(DateTime.now())}');
-              } else {
-                showPrayerSheet(ctx, day, k);
-              }
-            },
-            onLongPress: () => showPrayerSheet(ctx, day, k),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Column(children: [
-                Icon(st == null ? Icons.radio_button_unchecked : statusIcon(st), color: c, size: 26),
-                const SizedBox(height: 4),
-                Text(prayerNames[k]!, style: const TextStyle(fontSize: 12)),
-                Text(hhmm(times[k]), style: const TextStyle(fontSize: 11, color: Colors.white38)),
-              ]),
-            ),
-          );
-        }),
+        Expanded(
+          child: Builder(builder: (ctx) {
+            final st = s.peek(day, k)['s'] as String?;
+            final isCur = k == current;
+            return GestureDetector(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                if (st == null && !times[k].isAfter(DateTime.now())) {
+                  s.setPrayerStatus(day, k, 'prayed');
+                  toast(ctx, '${prayerNames[k]} marked prayed at ${hhmm(DateTime.now())}');
+                } else {
+                  showPrayerSheet(ctx, day, k);
+                }
+              },
+              onLongPress: () => showPrayerSheet(ctx, day, k),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: isCur ? p.primary.withValues(alpha: 0.16) : p.surfaceHi,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: isCur ? p.primary : Colors.transparent, width: 1.2),
+                ),
+                child: Column(children: [
+                  Icon(statusIcon(st), color: statusColor(ctx, st), size: 22),
+                  const SizedBox(height: 3),
+                  Text(prayerNames[k]!,
+                      style: TextStyle(fontSize: 12, color: p.text, fontWeight: isCur ? FontWeight.w600 : null)),
+                  Text(DateFormat('h:mm').format(times[k]), style: TextStyle(fontSize: 11, color: p.muted)),
+                ]),
+              ),
+            );
+          }),
+        ),
     ]);
   }
+}
+
+// =====================================================================
+// Stats + countdowns
+// =====================================================================
+class _StatTile extends StatelessWidget {
+  final String label, value;
+  final double? progress;
+  final IconData icon;
+  final Color? color;
+  final VoidCallback onTap;
+  const _StatTile(
+      {required this.label, required this.value, this.progress, required this.icon, this.color, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final c = color ?? p.primary;
+    return Expanded(
+      child: Card(
+        margin: const EdgeInsets.all(4),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(children: [
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: Stack(alignment: Alignment.center, children: [
+                  if (progress != null)
+                    SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: CircularProgressIndicator(
+                          value: progress, strokeWidth: 4, color: c, backgroundColor: p.faint, strokeCap: StrokeCap.round),
+                    ),
+                  Icon(icon, size: 18, color: c),
+                ]),
+              ),
+              const SizedBox(height: 6),
+              Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: p.text)),
+              Text(label, style: TextStyle(fontSize: 11, color: p.muted)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Countdowns extends StatelessWidget {
+  final DateTime now;
+  final List<Upcoming> events;
+  const _Countdowns({required this.now, required this.events});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final off = (AppStore.I.settings['hijriOffset'] as num).toInt();
+    final chips = <Widget>[];
+    final toFri = (DateTime.friday - now.weekday) % 7;
+    if (toFri == 0) {
+      chips.add(_chip(context, Icons.mosque, "Jumu'ah today · read Al-Kahf", p.primary));
+    } else {
+      chips.add(_chip(context, Icons.mosque_outlined, "Jumu'ah ${toFri == 1 ? 'tomorrow' : 'in $toFri days'}", p.primary));
+    }
+    final h = toHijri(now, offset: off);
+    final ramStart = fromHijri(h.m > 9 ? h.y + 1 : h.y, 9, 1, offset: off);
+    if (h.m == 9) {
+      chips.add(_chip(context, Icons.nightlight_round, 'Ramadan day ${h.d}', p.accent));
+    } else {
+      chips.add(_chip(context, Icons.nightlight_round,
+          'Ramadan in ${DateTime(ramStart.year, ramStart.month, ramStart.day).difference(DateTime(now.year, now.month, now.day)).inDays} days', p.accent));
+    }
+    final isl = events.where((e) => e.source == 'islamic' && !e.title.startsWith('Ramadan begins')).toList();
+    if (isl.isNotEmpty) {
+      chips.add(_chip(context, Icons.star_border, '${isl.first.title} · ${relDay(isl.first.date)}', p.primary));
+    }
+    final mine = events.where((e) => e.source != 'islamic').toList();
+    if (mine.isNotEmpty) {
+      chips.add(_chip(context, Icons.cake_outlined, '${mine.first.title} · ${relDay(mine.first.date)}', p.bad));
+    }
+    return SizedBox(
+      height: 52,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        children: chips,
+      ),
+    );
+  }
+
+  Widget _chip(BuildContext c, IconData i, String t, Color col) => Container(
+        margin: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(color: col.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(20)),
+        child: Row(children: [
+          Icon(i, size: 16, color: col),
+          const SizedBox(width: 6),
+          Text(t, style: TextStyle(fontSize: 13, color: Pal.of(c).text)),
+        ]),
+      );
+}
+
+// =====================================================================
+// Day details sheet: Ishraq, Zawal, midnight, last third
+// =====================================================================
+Future<void> showDayDetails(BuildContext context, DateTime now) async {
+  final s = AppStore.I;
+  final t = s.timesFor(now);
+  final nf = s.timesFor(now.add(const Duration(days: 1)))['fajr'];
+  final night = nf.difference(t['maghrib']);
+  final midnight = t['maghrib'].add(night ~/ 2);
+  final lastThird = t['maghrib'].add(night * 2 ~/ 3);
+  final dayLen = t['maghrib'].difference(t['sunrise']);
+  final rows = <(String, DateTime, IconData)>[
+    ('Fajr', t['fajr'], Icons.dark_mode_outlined),
+    ('Sunrise', t['sunrise'], Icons.wb_twilight),
+    ('Ishraq / Duha begins', t['sunrise'].add(const Duration(minutes: 15)), Icons.wb_sunny_outlined),
+    ('Zawal (avoid nafl)', t['dhuhr'].subtract(const Duration(minutes: 10)), Icons.do_not_disturb_on_outlined),
+    ('Zuhr', t['dhuhr'], Icons.light_mode_outlined),
+    ('Asr', t['asr'], Icons.wb_cloudy_outlined),
+    ('Maghrib', t['maghrib'], Icons.nights_stay_outlined),
+    ('Isha', t['isha'], Icons.bedtime_outlined),
+    ('Islamic midnight', midnight, Icons.brightness_3_outlined),
+    ('Last third (Tahajjud)', lastThird, Icons.star_outline),
+  ];
+  await showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) {
+      final p = Pal.of(ctx);
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text("Today's times", style: Theme.of(ctx).textTheme.titleLarge),
+          Text('Day length ${fmtDur(dayLen, secs: false)} · ${AppStore.I.settings['locName']}', style: muted(ctx)),
+          const SizedBox(height: 8),
+          for (final r in rows)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(r.$3, color: r.$2.isBefore(DateTime.now()) ? p.muted : p.primary),
+              title: Text(r.$1),
+              trailing: Text(DateFormat.jm().format(r.$2), style: TextStyle(fontSize: 15, color: p.text)),
+            ),
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.notifications_active_outlined),
+            label: const Text('Remind me for Tahajjud tonight'),
+            onPressed: () async {
+              await Notify.scheduleOne(lastThird, 'Tahajjud', 'The last third of the night has begun.');
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (context.mounted) toast(context, 'Reminder set for ${DateFormat.jm().format(lastThird)}');
+            },
+          ),
+        ]),
+      );
+    },
+  );
 }

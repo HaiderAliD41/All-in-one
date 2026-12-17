@@ -5,8 +5,10 @@ import 'notify.dart';
 import 'parser.dart';
 import 'prayer.dart';
 import 'store.dart';
+import 'theme.dart';
 
-const muted = TextStyle(color: Colors.white54, fontSize: 13);
+export 'theme.dart' show muted, Pal;
+
 
 class SectionTitle extends StatelessWidget {
   final String text;
@@ -18,7 +20,7 @@ class SectionTitle extends StatelessWidget {
         child: Row(children: [
           Expanded(
               child: Text(text.toUpperCase(),
-                  style: const TextStyle(letterSpacing: 1.2, fontSize: 12, color: Colors.white54, fontWeight: FontWeight.w600))),
+                  style: TextStyle(letterSpacing: 1.2, fontSize: 12, color: Pal.of(context).muted, fontWeight: FontWeight.w600))),
           if (trailing != null) trailing!,
         ]),
       );
@@ -65,6 +67,7 @@ class TaskTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppStore.I;
+    final p = Pal.of(context);
     final done = s.isDoneOn(task, day);
     final sub = taskWhen(task, day);
     final overdue = sub.startsWith('overdue');
@@ -77,9 +80,9 @@ class TaskTile extends StatelessWidget {
       ),
       title: Text(task['title'] as String,
           style: TextStyle(
-              decoration: done ? TextDecoration.lineThrough : null, color: done ? Colors.white38 : null, fontSize: 15)),
-      subtitle: sub.isEmpty ? null : Text(sub, style: TextStyle(color: overdue ? Colors.orangeAccent : Colors.white54, fontSize: 12)),
-      trailing: task['repeat'] != null ? const Icon(Icons.repeat, size: 16, color: Colors.white38) : null,
+              decoration: done ? TextDecoration.lineThrough : null, color: done ? p.muted : p.text, fontSize: 15)),
+      subtitle: sub.isEmpty ? null : Text(sub, style: TextStyle(color: overdue ? p.warn : p.muted, fontSize: 12)),
+      trailing: task['repeat'] != null ? Icon(Icons.repeat, size: 16, color: p.muted) : null,
       onTap: () => showTaskEditor(context, task: task),
     );
   }
@@ -112,7 +115,7 @@ class _QuickAddState extends State<QuickAdd> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.check_circle_outline),
                 title: Text(p.title),
-                subtitle: Text(p.describe(), style: muted),
+                subtitle: Text(p.describe(), style: muted(context)),
               ),
           ]),
         ),
@@ -162,7 +165,6 @@ Future<void> showTaskEditor(BuildContext context, {Map<String, dynamic>? task}) 
   await showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF16181B),
     builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
       final rep = t['repeat'] as Map?;
       String repKind = rep == null ? 'none' : rep['kind'] as String;
@@ -296,4 +298,53 @@ Future<void> showTaskEditor(BuildContext context, {Map<String, dynamic>? task}) 
       );
     }),
   );
+}
+
+/// Task row with swipe right = done, swipe left = delete (with undo).
+class SwipeTask extends StatelessWidget {
+  final Map<String, dynamic> task;
+  final DateTime day;
+  const SwipeTask({super.key, required this.task, required this.day});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final s = AppStore.I;
+    final id = task['id'] as String;
+    return Dismissible(
+      key: ValueKey('$id-${dayKey(day)}-${s.isDoneOn(task, day)}'),
+      background: Container(
+        color: p.good.withValues(alpha: 0.85),
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 20),
+        child: const Icon(Icons.check, color: Colors.white),
+      ),
+      secondaryBackground: Container(
+        color: p.bad.withValues(alpha: 0.85),
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        child: const Icon(Icons.delete_outline, color: Colors.white),
+      ),
+      confirmDismiss: (dir) async {
+        if (dir == DismissDirection.startToEnd) {
+          s.toggleTaskDone(id, day);
+          return false; // stays in the list, shown as done
+        }
+        return true;
+      },
+      onDismissed: (_) {
+        final copy = Map<String, dynamic>.from(task);
+        s.deleteTask(id);
+        Notify.rescheduleAll();
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Deleted "${copy['title']}"'),
+          action: SnackBarAction(label: 'Undo', onPressed: () {
+            s.addTask(copy);
+            Notify.rescheduleAll();
+          }),
+        ));
+      },
+      child: TaskTile(task: task, day: day),
+    );
+  }
 }
