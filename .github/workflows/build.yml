@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -61,3 +64,14 @@ jobs:
         with:
           name: AllInOne-apk
           path: AllInOne-*.apk
+
+      - name: Publish to Releases (download on phone)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: All-in-One build ${{ github.run_number }}
+          body: |
+            Stage 1 build from commit ${{ github.sha }}.
+            Download the .apk below on your phone and tap it to install.
+          make_latest: true
+          files: AllInOne-*.apk
