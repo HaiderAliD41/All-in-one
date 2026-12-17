@@ -11,6 +11,8 @@ import 'screens/salah.dart';
 import 'screens/today.dart';
 import 'store.dart';
 import 'theme.dart';
+import 'widget_sync.dart';
+import 'package:home_widget/home_widget.dart';
 
 final journalLock = ValueNotifier<bool>(true); // true = locked
 
@@ -65,6 +67,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     await Notify.rescheduleAll();
     await Backup.autoIfDue();
     Quran.I.load();
+    AppStore.I.addListener(scheduleWidgetSync);
+    await syncWidgets();
+    final first = tabForWidgetUri(await HomeWidget.initiallyLaunchedFromHomeWidget());
+    if (first != null) go(first);
+    HomeWidget.widgetClicked.listen((uri) {
+      final t = tabForWidgetUri(uri);
+      if (t != null && mounted) go(t);
+    });
   }
 
   @override
@@ -72,6 +82,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused) {
       journalLock.value = true;
       AppStore.I.saveNow();
+      syncWidgets();
       Notify.rescheduleAll();
       Backup.autoIfDue();
     } else if (state == AppLifecycleState.resumed) {

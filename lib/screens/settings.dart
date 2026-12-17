@@ -265,7 +265,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             Padding(
               padding: EdgeInsets.all(20),
-              child: Text('All-in-One · v2.0 · Books, Quran, Salah, Tasks', style: muted(context), textAlign: TextAlign.center),
+              child: Text('All-in-One · v2.1 · with home-screen widgets', style: muted(context), textAlign: TextAlign.center),
             ),
           ]),
         );

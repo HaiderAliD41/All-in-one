@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="14dp" android:background="@drawable/w_bg_night">
+    <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Today · Thu 17 Dec" android:textSize="15sp" android:fontFamily="sans-serif-medium" android:textColor="#E7EBF0" android:maxLines="1"/>
+    <TextView android:id="@+id/w_stats" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" android:text="Salah 3/5 · Tasks 2/5 · Quran 1/2 pg · Read 12/20 min"
+        android:textSize="12sp" android:textColor="#4FD1A5" android:maxLines="2"/>
+    <TextView android:id="@+id/w_tasks" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:layout_marginTop="8dp" android:text="○ Call Ali · after Asr\n○ Gym · 6:00 PM\n✓ Pay bills"
+        android:textSize="14sp" android:lineSpacingExtra="4dp" android:textColor="#E7EBF0" android:ellipsize="end"/>
+</LinearLayout>

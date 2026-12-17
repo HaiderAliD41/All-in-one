@@ -108,5 +108,40 @@ for dens in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']:
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(f'tool/icons/ic_launcher_{dens}.png', dst)
 
+# ---------- home screen widgets ----------
+WD = pathlib.Path('tool/android_widgets')
+for f in (WD / 'res').rglob('*'):
+    if f.is_file():
+        dst = MAIN / 'res' / f.relative_to(WD / 'res')
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, dst)
+ma = next((MAIN / 'kotlin').rglob('MainActivity.kt'))
+for f in (WD / 'kotlin').glob('*.kt'):
+    shutil.copy(f, ma.parent / f.name)
+mf = MAIN / 'AndroidManifest.xml'
+s = mf.read_text()
+widgets = [
+    ('PrayerWidgetProvider', 'Prayer times', 'w_prayer_info'),
+    ('NextPrayerWidgetProvider', 'Next prayer', 'w_next_info'),
+    ('TodayWidgetProvider', 'Today', 'w_today_info'),
+    ('AyahWidgetProvider', 'Ayah of the day', 'w_ayah_info'),
+]
+if 'PrayerWidgetProvider' not in s:
+    block = ''
+    for cls, label, info in widgets:
+        block += f'''
+        <receiver android:name=".{cls}" android:label="{label}" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/{info}" />
+        </receiver>
+'''
+    s = s.replace('</application>', block + '    </application>', 1)
+    # deep links from widgets: allinone://tasks etc.
+    s = s.replace('<category android:name="android.intent.category.LAUNCHER"/>\n            </intent-filter>',
+                  '<category android:name="android.intent.category.LAUNCHER"/>\n            </intent-filter>', 1)
+mf.write_text(s)
+
 print('Android project patched')
 print((groovy if groovy.exists() else kts).read_text())
