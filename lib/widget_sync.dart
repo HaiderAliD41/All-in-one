@@ -6,7 +6,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
 
 import 'books_data.dart';
-import 'content.dart';
+import 'notable_ayahs.dart';
 import 'hijri.dart';
 import 'quran_data.dart';
 import 'store.dart';
@@ -70,19 +70,24 @@ Future<void> syncWidgets() async {
     await HomeWidget.saveWidgetData<String>('today_stats', stats);
     await HomeWidget.saveWidgetData<String>('today_tasks', lines.isEmpty ? 'No tasks today. Tap to add one.' : lines.join('\n'));
 
-    // ayah / hadith of the day for the next week
-    final ay = [
-      for (var i = 0; i < 8; i++)
-        () {
-          final d = today.add(Duration(days: i));
-          final r = reminderFor(d);
-          return [dayKey(d), r.text, r.ref];
-        }()
-    ];
+    // ayah of the day for the next week (translation from the built-in Quran text)
+    try {
+      await Quran.I.load();
+    } catch (_) {}
+    List<String> ayahOf(DateTime d) {
+      final n = dailyNotable(d);
+      var text = n.title;
+      if (Quran.I.loaded) {
+        text = [for (var i = 0; i < n.count && i < 3; i++) Quran.I.byKey('${n.surah}:${n.ayah + i}').en].join(' ');
+      }
+      final sname = Quran.I.loaded ? Quran.I.surahs[n.surah - 1].name : 'Quran';
+      return [dayKey(d), text, '$sname · ${n.ref}'];
+    }
+
+    final ay = [for (var i = 0; i < 8; i++) ayahOf(today.add(Duration(days: i)))];
     await HomeWidget.saveWidgetData<String>('ayahs', jsonEncode(ay));
-    final r = reminderFor(now);
-    await HomeWidget.saveWidgetData<String>('ayah_text', r.text);
-    await HomeWidget.saveWidgetData<String>('ayah_ref', r.ref);
+    await HomeWidget.saveWidgetData<String>('ayah_text', ay[0][1]);
+    await HomeWidget.saveWidgetData<String>('ayah_ref', ay[0][2]);
 
     for (final p in _providers) {
       await HomeWidget.updateWidget(qualifiedAndroidName: 'com.haider.all_in_one.$p');

@@ -42,6 +42,9 @@ class AppStore extends ChangeNotifier {
           'offsets': <String, dynamic>{},
           'prayerNotif': true,
           'kahf': true,
+          'askSunnah': true,
+          'jumuahTime': '13:30',
+          'jumuahRemind': true,
           'autoBackup': true,
           'phoneCalendar': false,
           'lastBackup': null,
@@ -165,6 +168,21 @@ class AppStore extends ChangeNotifier {
   void togglePrayerFlag(DateTime d, String k, String flag) {
     final r = prayerRec(d, k);
     r[flag] = !(r[flag] == true);
+    changed();
+  }
+
+  /// Sunnah / nafl done with a fard prayer. Witr is stored on the day (shared with the Extra prayers card).
+  bool extraDone(DateTime d, String k, String id) {
+    if (id == 'witr') return peekDay(d)['witr'] == true;
+    return ((peek(d, k)['x'] as List?) ?? const []).contains(id);
+  }
+
+  void toggleExtraRakat(DateTime d, String k, String id) {
+    if (id == 'witr') return toggleExtra(d, 'witr');
+    final r = prayerRec(d, k);
+    final l = List<String>.from((r['x'] as List?) ?? const []);
+    l.contains(id) ? l.remove(id) : l.add(id);
+    r['x'] = l;
     changed();
   }
 

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:just_audio/just_audio.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
+import '../notable_ayahs.dart';
 import '../quran_data.dart';
 import '../store.dart';
 import '../ui.dart';
@@ -103,14 +104,24 @@ class _QuranScreenState extends State<QuranScreen> {
             _mini(context, '${(total * 100 / 6236).toStringAsFixed(1)}%', 'Quran read', total / 6236, p.good),
           ]),
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(children: [
+            _mini(context, fmtMins(QuranProgress.secondsOn(DateTime.now())), 'reading today', null, const Color(0xFFFF9500)),
+            _mini(context, fmtMins(QuranProgress.secondsLastDays(7)), 'last 7 days', null, const Color(0xFF8E6BE8)),
+            _mini(context, '${QuranProgress.ayahsOn(DateTime.now())}', 'new ayahs today', null, p.primary),
+          ]),
+        ),
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: SegmentedButton<int>(
+            showSelectedIcon: false,
             segments: const [
               ButtonSegment(value: 0, label: Text('Surahs')),
-              ButtonSegment(value: 1, label: Text('Juz map')),
-              ButtonSegment(value: 2, label: Text('Bookmarks')),
+              ButtonSegment(value: 1, label: Text('Juz')),
+              ButtonSegment(value: 3, label: Text('Facts')),
+              ButtonSegment(value: 2, label: Text('Saved')),
             ],
             selected: {_tab},
             onSelectionChanged: (v) => setState(() => _tab = v.first),
@@ -120,8 +131,28 @@ class _QuranScreenState extends State<QuranScreen> {
         if (_tab == 0) ..._surahList(context),
         if (_tab == 1) _juzMap(context),
         if (_tab == 2) ..._bookmarks(context),
+        if (_tab == 3) ..._facts(context),
       ]),
     );
+  }
+
+  List<Widget> _facts(BuildContext context) {
+    final q = Quran.I;
+    return [
+      for (final cat in notableCats.values) ...[
+        SectionTitle(cat.name),
+        GroupSection(children: [
+          for (final n in notables.where((n) => n.cat == cat.id))
+            SettingsTile(
+              icon: cat.icon,
+              color: cat.color,
+              title: n.title,
+              subtitle: '${q.surahs[n.surah - 1].name} · ${n.ref}',
+              onTap: () => showNotable(context, n),
+            ),
+        ]),
+      ],
+    ];
   }
 
   Widget _mini(BuildContext c, String v, String label, double? prog, Color col) {
@@ -270,23 +301,48 @@ class QuranReader extends StatefulWidget {
   State<QuranReader> createState() => _QuranReaderState();
 }
 
-class _QuranReaderState extends State<QuranReader> {
+class _QuranReaderState extends State<QuranReader> with WidgetsBindingObserver {
   final _items = ItemScrollController();
   final _pos = ItemPositionsListener.create();
   late int _surah;
   AudioPlayer? _player;
   int? _playing; // ayah index in Quran.I.ayahs
   Timer? _saveT;
+  DateTime? _since; // reading-time clock
+  Timer? _tick;
+
+  void _flushTime() {
+    if (_since != null) {
+      QuranProgress.addSeconds(DateTime.now().difference(_since!).inSeconds.clamp(0, 3600));
+      _since = DateTime.now();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _since = DateTime.now();
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      _flushTime();
+      _since = null;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _surah = widget.surah;
     _pos.itemPositions.addListener(_onScroll);
+    WidgetsBinding.instance.addObserver(this);
+    _since = DateTime.now();
+    _tick = Timer.periodic(const Duration(minutes: 1), (_) => _flushTime());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _tick?.cancel();
+    _flushTime();
     _pos.itemPositions.removeListener(_onScroll);
     _player?.dispose();
     _saveT?.cancel();
@@ -413,12 +469,23 @@ class _QuranReaderState extends State<QuranReader> {
               final playing = _playing == a.idx;
               final bm = QuranProgress.isBookmarked(a.key);
               final note = QuranProgress.note(a.key);
+              final nb = notableByKey[a.key];
+              final nc = nb?.category.color;
               return InkWell(
                 onTap: () => _ayahActions(ctx, a),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 300),
-                  color: playing ? p.primary.withValues(alpha: 0.12) : Colors.transparent,
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                  margin: nb != null ? const EdgeInsets.symmetric(horizontal: 10, vertical: 3) : EdgeInsets.zero,
+                  decoration: BoxDecoration(
+                    color: playing
+                        ? p.primary.withValues(alpha: 0.12)
+                        : nc != null
+                            ? nc.withValues(alpha: p.isLight ? 0.09 : 0.13)
+                            : Colors.transparent,
+                    borderRadius: BorderRadius.circular(nb != null ? 22 : 0),
+                    border: nc != null ? Border.all(color: nc.withValues(alpha: 0.45), width: 1) : null,
+                  ),
+                  padding: EdgeInsets.fromLTRB(nb != null ? 14 : 16, 14, nb != null ? 14 : 16, 14),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Row(children: [
                       Container(
@@ -432,10 +499,29 @@ class _QuranReaderState extends State<QuranReader> {
                         Text('۩ Sajdah', style: TextStyle(fontSize: 12, color: p.accent)),
                       ],
                       const Spacer(),
+                      if (nb != null)
+                        GestureDetector(
+                          onTap: () => showNotable(ctx, nb),
+                          child: Container(
+                            margin: const EdgeInsets.only(right: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(color: nc!.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(20)),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(nb.category.icon, size: 15, color: nc),
+                              const SizedBox(width: 4),
+                              Text('Fact', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: nc)),
+                            ]),
+                          ),
+                        ),
                       if (QuranProgress.isRead(a.idx)) Icon(Icons.done, size: 14, color: p.muted),
                       if (bm) Icon(Icons.bookmark, size: 16, color: p.accent),
                       if (note.isNotEmpty) Icon(Icons.sticky_note_2_outlined, size: 16, color: p.accent),
                     ]),
+                    if (nb != null && nb.from == a.key) ...[
+                      const SizedBox(height: 8),
+                      Text(nb.title,
+                          style: TextStyle(fontFamily: 'InterDisplay', fontSize: 16, fontWeight: FontWeight.w700, color: nc, letterSpacing: -0.3)),
+                    ],
                     const SizedBox(height: 10),
                     Text(a.ar,
                         textAlign: TextAlign.right,
@@ -919,3 +1005,87 @@ String quranSummaryLine(DateTime d) {
 }
 
 String fmtDate(DateTime d) => DateFormat('d MMM').format(d);
+
+
+String fmtMins(int secs) {
+  final m = (secs / 60).round();
+  if (m < 60) return '${m}m';
+  return '${m ~/ 60}h ${m % 60}m';
+}
+
+/// Fact sheet for an important ayah: what it is known for and when / why it was revealed.
+Future<void> showNotable(BuildContext context, Notable n) {
+  final p = Pal.of(context);
+  final c = n.category.color;
+  final q = Quran.I;
+  final sname = q.loaded ? q.surahs[n.surah - 1].name : 'Surah ${n.surah}';
+  Widget block(IconData icon, String title, String body) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: p.surfaceHi, borderRadius: BorderRadius.circular(22)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, size: 18, color: c),
+            const SizedBox(width: 8),
+            Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: p.text, fontSize: 15)),
+          ]),
+          const SizedBox(height: 8),
+          Text(body, style: TextStyle(fontSize: 15, height: 1.5, color: p.text)),
+        ]),
+      );
+  return showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.62,
+      maxChildSize: 0.92,
+      builder: (ctx, sc) => ListView(controller: sc, padding: const EdgeInsets.only(bottom: 24), children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+          child: Row(children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(color: c.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(20)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(n.category.icon, size: 15, color: c),
+                const SizedBox(width: 5),
+                Text(n.category.name, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c)),
+              ]),
+            ),
+            const Spacer(),
+            Text('$sname · ${n.ref}', style: muted(ctx)),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+          child: Text(n.title, style: Theme.of(ctx).textTheme.headlineSmall),
+        ),
+        if (q.loaded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+            child: Text(q.byKey(n.from).ar,
+                textAlign: TextAlign.right,
+                textDirection: TextDirection.rtl,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontFamily: 'AmiriQuran', fontSize: 22, height: 2, color: p.text)),
+          ),
+        block(Icons.lightbulb_outline, 'Why it matters', n.fact),
+        block(Icons.schedule, 'When and why it was revealed', n.revealed),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: FilledButton.icon(
+            icon: const Icon(Icons.menu_book),
+            label: const Text('Open in the Quran'),
+            onPressed: () {
+              Navigator.pop(ctx);
+              openReader(context, n.surah, ayah: n.ayah);
+            },
+          ),
+        ),
+      ]),
+    ),
+  );
+}

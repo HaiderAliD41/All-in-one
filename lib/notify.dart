@@ -79,7 +79,7 @@ class Notify {
       for (var i = 0; i < 7; i++) {
         final t = s.timesFor(now.add(Duration(days: i)));
         for (final k in prayerKeys) {
-          await _at(id++, t[k], '${prayerNames[k]} time', 'It\'s time for ${prayerNames[k]} · ${hhmm(t[k])}',
+          await _at(id++, t[k], '${prayerLabel(k, t[k])} time', 'It\'s time for ${prayerLabel(k, t[k])} · ${hhmm(t[k])}',
               'prayer', 'Prayer times');
         }
       }
@@ -93,6 +93,19 @@ class Notify {
           final f = s.timesFor(d)['fajr'].add(const Duration(minutes: 20));
           await _at(id++, f, 'Jumu\'ah Mubarak - Surah Al-Kahf',
               'Read Surah Al-Kahf today. A light between the two Fridays.', 'reminders', 'Reminders');
+        }
+      }
+    }
+
+    // Jumu'ah: 45 min before the khutbah time set in Settings
+    if (s.settings['jumuahRemind'] != false) {
+      final jt = ((s.settings['jumuahTime'] as String?) ?? '13:30').split(':');
+      for (var i = 0; i < 14; i++) {
+        final d = now.add(Duration(days: i));
+        if (d.weekday == DateTime.friday) {
+          final at = DateTime(d.year, d.month, d.day, int.parse(jt[0]), int.parse(jt[1]));
+          await _at(id++, at.subtract(const Duration(minutes: 45)), "Jumu'ah at ${hhmm(at)}",
+              'Ghusl, best clothes, go early and send salawat on the Prophet ﷺ.', 'reminders', 'Reminders');
         }
       }
     }

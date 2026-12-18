@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../hijri.dart';
@@ -27,6 +28,95 @@ IconData statusIcon(String? s) => switch (s) {
       _ => Icons.radio_button_unchecked,
     };
 
+/// Mark a prayer prayed, then ask about its sunnah / nafl (if enabled in Settings).
+Future<void> markPrayed(BuildContext context, DateTime day, String k) async {
+  HapticFeedback.mediumImpact();
+  AppStore.I.setPrayerStatus(day, k, 'prayed');
+  if (AppStore.I.settings['askSunnah'] != false && extrasFor(k, day).isNotEmpty) {
+    await showSunnahSheet(context, day, k, justPrayed: true);
+  } else if (context.mounted) {
+    toast(context, '${prayerLabel(k, day)} marked prayed at ${hhmm(DateTime.now())}');
+  }
+}
+
+Color kindColor(BuildContext c, String kind) {
+  final p = Pal.of(c);
+  return switch (kind) {
+    'muakkadah' => p.primary,
+    'wajib' => p.accent,
+    'ghair' => const Color(0xFF5AC8FA),
+    _ => p.muted,
+  };
+}
+
+/// "Did you also pray…" sheet with each sunnah / nafl as a toggle.
+Future<void> showSunnahSheet(BuildContext context, DateTime day, String k, {bool justPrayed = false}) async {
+  final items = extrasFor(k, day);
+  await showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => ListenableBuilder(
+      listenable: AppStore.I,
+      builder: (ctx, _) {
+        final s = AppStore.I;
+        final p = Pal.of(ctx);
+        final r = s.peek(day, k);
+        return SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
+              child: Row(children: [
+                Icon(CupertinoIcons.checkmark_seal_fill, color: p.good, size: 26),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(justPrayed ? '${prayerLabel(k, day)} prayed' : prayerLabel(k, day),
+                      style: Theme.of(ctx).textTheme.titleLarge),
+                ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 2, 24, 4),
+              child: Text('Did you also pray these?', style: muted(ctx).copyWith(fontSize: 15)),
+            ),
+            GroupSection(children: [
+              for (final x in items)
+                SettingsTile(
+                  title: x.label,
+                  subtitle: x.kindLabel,
+                  chevron: false,
+                  trailing: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    child: Icon(
+                      s.extraDone(day, k, x.id) ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                      key: ValueKey(s.extraDone(day, k, x.id)),
+                      color: s.extraDone(day, k, x.id) ? kindColor(ctx, x.kind) : p.muted,
+                      size: 28,
+                    ),
+                  ),
+                  onTap: () => s.toggleExtraRakat(day, k, x.id),
+                ),
+              SwitchTile(
+                icon: CupertinoIcons.person_3_fill,
+                color: const Color(0xFF34C759),
+                title: 'With jamaat',
+                value: r['j'] == true,
+                onChanged: (_) => s.togglePrayerFlag(day, k, 'j'),
+              ),
+            ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+              ),
+            ),
+          ]),
+        );
+      },
+    ),
+  );
+}
+
 Future<void> showPrayerSheet(BuildContext context, DateTime day, String k) async {
   await showModalBottomSheet(
     context: context,
@@ -39,7 +129,7 @@ Future<void> showPrayerSheet(BuildContext context, DateTime day, String k) async
         return Padding(
           padding: const EdgeInsets.all(18),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${prayerNames[k]} · ${DateFormat('EEE d MMM').format(day)}', style: Theme.of(ctx).textTheme.titleMedium),
+            Text('${prayerLabel(k, day)} · ${DateFormat('EEE d MMM').format(day)}', style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 14),
             SegmentedButton<String>(
               emptySelectionAllowed: true,
@@ -49,7 +139,14 @@ Future<void> showPrayerSheet(BuildContext context, DateTime day, String k) async
                 ButtonSegment(value: 'qaza', label: Text('Qaza done'), icon: Icon(Icons.history)),
               ],
               selected: st == null ? <String>{} : {st},
-              onSelectionChanged: (v) => s.setPrayerStatus(day, k, v.isEmpty ? null : v.first),
+              onSelectionChanged: (v) {
+                if (v.isNotEmpty && v.first == 'prayed' && st != 'prayed') {
+                  Navigator.pop(ctx);
+                  markPrayed(context, day, k);
+                  return;
+                }
+                s.setPrayerStatus(day, k, v.isEmpty ? null : v.first);
+              },
             ),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
@@ -68,7 +165,13 @@ Future<void> showPrayerSheet(BuildContext context, DateTime day, String k) async
                   },
                 ),
               FilterChip(label: const Text('Jamaat'), selected: r['j'] == true, onSelected: (_) => s.togglePrayerFlag(day, k, 'j')),
-              FilterChip(label: const Text('Sunnah'), selected: r['sun'] == true, onSelected: (_) => s.togglePrayerFlag(day, k, 'sun')),
+              for (final x in extrasFor(k, day))
+                FilterChip(
+                  label: Text(x.label),
+                  selected: s.extraDone(day, k, x.id),
+                  selectedColor: kindColor(ctx, x.kind).withValues(alpha: 0.22),
+                  onSelected: (_) => s.toggleExtraRakat(day, k, x.id),
+                ),
             ]),
             const SizedBox(height: 8),
             Text('Missed prayers add to your qaza count. When you make one up, switch it to "Qaza done".', style: muted(context)),
@@ -227,14 +330,17 @@ class _PrayerRow extends StatelessWidget {
     final extras = <String>[
       if (st == 'prayed' && r['t'] != null) 'at ${r['t']}',
       if (r['j'] == true) 'jamaat',
-      if (r['sun'] == true) 'sunnah',
+      for (final x in extrasFor(k, day))
+        if (s.extraDone(day, k, x.id)) x.label.replaceAll(' Sunnah', '').replaceAll('before', 'sunnah before').replaceAll('after', 'sunnah after'),
+      if (k == 'dhuhr' && day.weekday == DateTime.friday && r['s'] == null)
+        "khutbah ${(s.settings['jumuahTime'] as String?) ?? '13:30'}",
     ];
     return ListTile(
       leading: IconButton(
         icon: Icon(statusIcon(st), color: statusColor(context, st), size: 28),
-        onPressed: () => st == null ? s.setPrayerStatus(day, k, 'prayed') : showPrayerSheet(context, day, k),
+        onPressed: () => st == null ? markPrayed(context, day, k) : showPrayerSheet(context, day, k),
       ),
-      title: Text(prayerNames[k]!, style: const TextStyle(fontSize: 16)),
+      title: Text(prayerLabel(k, day), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
       subtitle: extras.isEmpty ? null : Text(extras.join(' · '), style: muted(context)),
       trailing: Text(DateFormat.jm().format(time), style: const TextStyle(fontSize: 15)),
       onTap: () => showPrayerSheet(context, day, k),

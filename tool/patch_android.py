@@ -85,6 +85,17 @@ if groovy.exists():
         g = re.sub(r'(buildTypes\s*\{\s*release\s*\{)',
                    r"\1\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'",
                    g, count=1)
+    if 'allinone.keystore' not in g:
+        g = re.sub(r'(\n\s*buildTypes\s*\{)', '''
+    signingConfigs {
+        fixed {
+            storeFile rootProject.file("../tool/signing/allinone.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }\\1''', g, count=1)
+        g = re.sub(r'signingConfig\s*=?\s*signingConfigs\.debug', 'signingConfig signingConfigs.fixed', g)
     if 'desugar_jdk_libs' not in g:
         g += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
     groovy.write_text(g)
@@ -98,6 +109,17 @@ elif kts.exists():
         g = re.sub(r'(buildTypes\s*\{\s*release\s*\{)',
                    r'\1\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")',
                    g, count=1)
+    if 'allinone.keystore' not in g:
+        g = re.sub(r'(\n\s*buildTypes\s*\{)', '''
+    signingConfigs {
+        create("fixed") {
+            storeFile = rootProject.file("../tool/signing/allinone.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }\\1''', g, count=1)
+        g = re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)', 'signingConfig = signingConfigs.getByName("fixed")', g)
     if 'desugar_jdk_libs' not in g:
         g += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
     kts.write_text(g)

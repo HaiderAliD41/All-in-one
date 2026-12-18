@@ -137,3 +137,51 @@ DayTimes calcDay(DateTime day, double lat, double lng,
     'isha': at(t['isha']!, offsets['isha'] ?? 0),
   });
 }
+
+/// Prayer name for a given day: Zuhr becomes Jumu'ah on Fridays.
+String prayerLabel(String k, DateTime d) =>
+    k == 'dhuhr' && d.weekday == DateTime.friday ? "Jumu'ah" : (prayerNames[k] ?? k);
+
+/// A voluntary or wajib prayer said with a fard prayer.
+class ExtraRakat {
+  final String id, label, kind; // kind: muakkadah, ghair, wajib, nafl
+  const ExtraRakat(this.id, this.label, this.kind);
+  String get kindLabel => switch (kind) {
+        'muakkadah' => 'Sunnah muakkadah',
+        'ghair' => 'Sunnah ghair muakkadah',
+        'wajib' => 'Wajib',
+        _ => 'Nafl',
+      };
+}
+
+/// Hanafi rak'at around each fard prayer.
+List<ExtraRakat> extrasFor(String k, DateTime d) {
+  if (k == 'dhuhr' && d.weekday == DateTime.friday) {
+    return const [
+      ExtraRakat('b4', '4 Sunnah before', 'muakkadah'),
+      ExtraRakat('a4', '4 Sunnah after', 'muakkadah'),
+      ExtraRakat('a2', '2 Sunnah after', 'ghair'),
+      ExtraRakat('n2', '2 Nafl', 'nafl'),
+    ];
+  }
+  return switch (k) {
+    'fajr' => const [ExtraRakat('b2', '2 Sunnah before', 'muakkadah')],
+    'dhuhr' => const [
+        ExtraRakat('b4', '4 Sunnah before', 'muakkadah'),
+        ExtraRakat('a2', '2 Sunnah after', 'muakkadah'),
+        ExtraRakat('n2', '2 Nafl', 'nafl'),
+      ],
+    'asr' => const [ExtraRakat('b4', '4 Sunnah before', 'ghair')],
+    'maghrib' => const [
+        ExtraRakat('a2', '2 Sunnah after', 'muakkadah'),
+        ExtraRakat('n2', '2 Nafl', 'nafl'),
+      ],
+    'isha' => const [
+        ExtraRakat('b4', '4 Sunnah before', 'ghair'),
+        ExtraRakat('a2', '2 Sunnah after', 'muakkadah'),
+        ExtraRakat('witr', '3 Witr', 'wajib'),
+        ExtraRakat('n2', '2 Nafl', 'nafl'),
+      ],
+    _ => const [],
+  };
+}

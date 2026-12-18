@@ -153,6 +153,26 @@ class QuranProgress {
     AppStore.I.changed(notify: notify);
   }
 
+  /// Reading time, stored in seconds per day under 's'.
+  static void addSeconds(int secs) {
+    if (secs < 3) return;
+    final day = (_q['days'] as Map<String, dynamic>)
+        .putIfAbsent(dayKey(DateTime.now()), () => <String, dynamic>{'a': 0, 'p': <dynamic>[]}) as Map<String, dynamic>;
+    day['s'] = ((day['s'] as num?) ?? 0).toInt() + secs;
+    AppStore.I.changed(notify: false);
+  }
+
+  static int secondsOn(DateTime d) => (((_q['days'] as Map)[dayKey(d)]?['s']) as num?)?.toInt() ?? 0;
+  static int minutesOn(DateTime d) => (secondsOn(d) / 60).round();
+  static int secondsLastDays(int n) {
+    final now = DateTime.now();
+    var t = 0;
+    for (var i = 0; i < n; i++) {
+      t += secondsOn(now.subtract(Duration(days: i)));
+    }
+    return t;
+  }
+
   static int pagesOn(DateTime d) => ((_q['days'] as Map)[dayKey(d)]?['p'] as List?)?.length ?? 0;
   static int ayahsOn(DateTime d) => (((_q['days'] as Map)[dayKey(d)]?['a']) as num?)?.toInt() ?? 0;
 

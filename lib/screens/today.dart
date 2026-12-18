@@ -7,7 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../books_data.dart';
-import '../content.dart';
+import 'dart:ui' as ui;
+import '../notable_ayahs.dart';
 import '../quran_data.dart';
 import '../events_src.dart';
 import '../hijri.dart';
@@ -17,6 +18,7 @@ import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'events.dart';
+import 'quran.dart';
 import 'salah.dart';
 import 'settings.dart';
 
@@ -40,7 +42,7 @@ PrayerWindow currentWindow(DateTime now) {
   if (now.isBefore(t['fajr'])) return PrayerWindow('isha', 'Isha', y['isha'], t['fajr'], today.subtract(const Duration(days: 1)));
   if (now.isBefore(t['sunrise'])) return PrayerWindow('fajr', 'Fajr', t['fajr'], t['sunrise'], today);
   if (now.isBefore(t['dhuhr'])) return PrayerWindow(null, 'Duha', t['sunrise'], t['dhuhr'], today);
-  if (now.isBefore(t['asr'])) return PrayerWindow('dhuhr', 'Zuhr', t['dhuhr'], t['asr'], today);
+  if (now.isBefore(t['asr'])) return PrayerWindow('dhuhr', prayerLabel('dhuhr', today), t['dhuhr'], t['asr'], today);
   if (now.isBefore(t['maghrib'])) return PrayerWindow('asr', 'Asr', t['asr'], t['maghrib'], today);
   if (now.isBefore(t['isha'])) return PrayerWindow('maghrib', 'Maghrib', t['maghrib'], t['isha'], today);
   return PrayerWindow('isha', 'Isha', t['isha'], n['fajr'], today);
@@ -172,56 +174,16 @@ class _TodayScreenState extends State<TodayScreen> {
                 future: _events,
                 builder: (ctx, snap) => _Countdowns(now: now, events: snap.data ?? const []),
               ),
-              // ---------------- daily reminder (swipe) ----------------
+              // ---------------- ayah of the day (swipe for earlier days) ----------------
               SizedBox(
-                height: 168,
-                child: PageView.builder(
-                  controller: _page,
-                  reverse: true,
-                  itemBuilder: (ctx, i) {
-                    final d = now.subtract(Duration(days: i));
-                    final r = reminderFor(d);
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                      child: GestureDetector(
-                        onLongPress: () {
-                          Clipboard.setData(ClipboardData(text: '"${r.text}" (${r.ref})'));
-                          toast(ctx, 'Copied');
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(28),
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [p.primary.withValues(alpha: 0.22), p.accent.withValues(alpha: 0.14)],
-                            ),
-                          ),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Row(children: [
-                              Icon(r.isAyah ? Icons.auto_stories : Icons.format_quote, size: 16, color: p.primary),
-                              const SizedBox(width: 6),
-                              Text(
-                                  i == 0
-                                      ? (r.isAyah ? 'AYAH OF THE DAY' : 'HADITH OF THE DAY')
-                                      : DateFormat('EEE d MMM').format(d).toUpperCase(),
-                                  style: TextStyle(fontSize: 11, letterSpacing: 1.2, color: p.muted)),
-                              const Spacer(),
-                              if (i == 0) Text('swipe ›', style: TextStyle(fontSize: 11, color: p.muted)),
-                            ]),
-                            const SizedBox(height: 10),
-                            Expanded(
-                              child: Text('"${r.text}"',
-                                  style: TextStyle(fontSize: 16, height: 1.4, color: p.text),
-                                  overflow: TextOverflow.fade),
-                            ),
-                            Text(r.ref, style: muted(ctx)),
-                          ]),
-                        ),
-                      ),
-                    );
-                  },
+                height: 330,
+                child: FutureBuilder(
+                  future: Quran.I.load(),
+                  builder: (ctx, _) => PageView.builder(
+                    controller: _page,
+                    reverse: true,
+                    itemBuilder: (ctx, i) => _DailyAyahCard(day: now.subtract(Duration(days: i)), first: i == 0),
+                  ),
                 ),
               ),
               // ---------------- tasks ----------------
@@ -491,7 +453,7 @@ class _PrayerHero extends StatelessWidget {
                               fontWeight: FontWeight.w600,
                               color: p.text,
                               fontFeatures: const [FontFeature.tabularFigures()])),
-                      Text('to ${prayerNames[next.key]}', style: muted(context).copyWith(fontSize: 12)),
+                      Text('to ${prayerLabel(next.key, next.value)}', style: muted(context).copyWith(fontSize: 12)),
                     ]),
                   ),
                 ),
@@ -504,7 +466,7 @@ class _PrayerHero extends StatelessWidget {
                       style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: p.text)),
                   Text(
                       win.key == null
-                          ? 'Zuhr at ${DateFormat.jm().format(win.end)}'
+                          ? '${prayerLabel('dhuhr', now)} at ${DateFormat.jm().format(win.end)}'
                           : 'until ${DateFormat.jm().format(win.end)} · ${fmtDur(win.end.difference(now), secs: false)} left',
                       style: muted(context)),
                   const SizedBox(height: 10),
@@ -512,11 +474,7 @@ class _PrayerHero extends StatelessWidget {
                     FilledButton.icon(
                       icon: const Icon(Icons.check, size: 18),
                       label: Text('Mark ${win.label} prayed'),
-                      onPressed: () {
-                        HapticFeedback.mediumImpact();
-                        s.setPrayerStatus(win.prayerDay, win.key!, 'prayed');
-                        toast(context, '${win.label} prayed at ${hhmm(DateTime.now())}');
-                      },
+                      onPressed: () => markPrayed(context, win.prayerDay, win.key!),
                     )
                   else if (win.key != null)
                     Wrap(spacing: 6, runSpacing: 4, children: [
@@ -588,8 +546,7 @@ class _PrayerStrip extends StatelessWidget {
               onTap: () {
                 HapticFeedback.selectionClick();
                 if (st == null && !times[k].isAfter(DateTime.now())) {
-                  s.setPrayerStatus(day, k, 'prayed');
-                  toast(ctx, '${prayerNames[k]} marked prayed at ${hhmm(DateTime.now())}');
+                  markPrayed(ctx, day, k);
                 } else {
                   showPrayerSheet(ctx, day, k);
                 }
@@ -607,7 +564,10 @@ class _PrayerStrip extends StatelessWidget {
                 child: Column(children: [
                   Icon(statusIcon(st), color: statusColor(ctx, st), size: 22),
                   const SizedBox(height: 3),
-                  Text(prayerNames[k]!,
+                  Text(prayerLabel(k, day),
+                      maxLines: 1,
+                      overflow: TextOverflow.fade,
+                      softWrap: false,
                       style: TextStyle(fontSize: 12, color: p.text, fontWeight: isCur ? FontWeight.w600 : null)),
                   Text(DateFormat('h:mm').format(times[k]), style: TextStyle(fontSize: 11, color: p.muted)),
                 ]),
@@ -817,6 +777,8 @@ class _QuranMini extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted(context)),
+            Text('${fmtMins(QuranProgress.secondsOn(DateTime.now()))} today',
+                style: TextStyle(fontSize: 12, color: p.muted, fontWeight: FontWeight.w500)),
           ]),
         ),
       ),
@@ -857,6 +819,95 @@ class _BookMini extends StatelessWidget {
             const SizedBox(height: 8),
             Text(reading.isEmpty ? 'Add a book' : '${reading.first['title']} · ${(Books.progress(reading.first) * 100).round()}%',
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: muted(context)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+
+// =====================================================================
+// Ayah of the day: Arabic + translation, with its fact
+// =====================================================================
+class _DailyAyahCard extends StatelessWidget {
+  final DateTime day;
+  final bool first;
+  const _DailyAyahCard({required this.day, required this.first});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final n = dailyNotable(day);
+    final c = n.category.color;
+    final q = Quran.I;
+    final ayahs = q.loaded ? [for (var i = 0; i < n.count && i < 3; i++) q.byKey('${n.surah}:${n.ayah + i}')] : <Ayah>[];
+    final ar = ayahs.map((a) => a.ar).join(' ۝ ');
+    final en = ayahs.map((a) => a.en).join(' ');
+    final sname = q.loaded ? q.surahs[n.surah - 1].name : 'Surah ${n.surah}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      child: GestureDetector(
+        onTap: () => openReader(context, n.surah, ayah: n.ayah),
+        onLongPress: () {
+          Clipboard.setData(ClipboardData(text: '$ar\n\n"$en" (Quran ${n.ref})'));
+          toast(context, 'Copied');
+        },
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(30),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [c.withValues(alpha: p.isLight ? 0.20 : 0.26), p.primary.withValues(alpha: 0.10)],
+            ),
+            border: Border.all(color: c.withValues(alpha: 0.35)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.auto_stories, size: 16, color: c),
+              const SizedBox(width: 6),
+              Text(first ? 'AYAH OF THE DAY' : DateFormat('EEE d MMM').format(day).toUpperCase(),
+                  style: TextStyle(fontSize: 11, letterSpacing: 1.2, color: p.muted, fontWeight: FontWeight.w600)),
+              const Spacer(),
+              GestureDetector(
+                onTap: () => showNotable(context, n),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: c.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(20)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(n.category.icon, size: 14, color: c),
+                    const SizedBox(width: 4),
+                    Text('Fact', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c)),
+                  ]),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Text(n.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontFamily: 'InterDisplay', fontSize: 17, fontWeight: FontWeight.w700, color: p.text, letterSpacing: -0.3)),
+            const SizedBox(height: 6),
+            if (ar.isNotEmpty)
+              Text(ar,
+                  textAlign: TextAlign.right,
+                  textDirection: ui.TextDirection.rtl,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontFamily: 'AmiriQuran', fontSize: 21, height: 1.9, color: p.text)),
+            const SizedBox(height: 4),
+            Expanded(
+              child: Text(en.isEmpty ? n.fact : '"$en"',
+                  overflow: TextOverflow.fade, style: TextStyle(fontSize: 14.5, height: 1.4, color: p.text.withValues(alpha: 0.85))),
+            ),
+            const SizedBox(height: 4),
+            Row(children: [
+              Text('$sname · ${n.ref}', style: muted(context)),
+              const Spacer(),
+              if (first) Text('swipe ›', style: TextStyle(fontSize: 11, color: p.muted)),
+            ]),
           ]),
         ),
       ),

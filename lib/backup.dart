@@ -16,8 +16,27 @@ class Backup {
   static const folderName = 'All-in-One Backup';
   static const mainFile = 'allinone_backup.json';
 
+  /// Turns Google's error codes into something readable.
+  static String explain(Object e) {
+    final t = e.toString();
+    if (t.contains('ApiException: 10')) {
+      return 'Google rejected this app build (error 10: signing key not registered). Install the latest build.';
+    }
+    if (t.contains('ApiException: 7') || t.contains('network_error')) return 'No internet connection';
+    if (t.contains('ApiException: 12500')) return 'Google sign-in failed (12500). Update Google Play services and try again.';
+    if (t.contains('access_denied') || t.contains('403')) {
+      return 'Google refused access. Make sure you sign in with haidersohail517@gmail.com (the test user).';
+    }
+    return 'Backup failed: $t';
+  }
+
   static Future<String?> signIn() async {
-    final acc = await _gs.signIn();
+    final GoogleSignInAccount? acc;
+    try {
+      acc = await _gs.signIn();
+    } catch (e) {
+      throw explain(e);
+    }
     if (acc != null) AppStore.I.setSetting('account', acc.email);
     return acc?.email;
   }

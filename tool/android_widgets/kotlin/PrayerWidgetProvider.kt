@@ -25,7 +25,7 @@ class PrayerWidgetProvider : HomeWidgetProvider() {
             v.setTextColor(R.id.w_at, W.muted[ph])
             v.setTextViewText(R.id.w_hijri, today?.hijri ?: "")
             if (next != null) {
-                v.setTextViewText(R.id.w_label, "Next · ${W.names[next.first]}")
+                v.setTextViewText(R.id.w_label, "Next · ${W.name(next.first, next.second)}")
                 v.setTextViewText(R.id.w_at, "at ${W.time(next.second)}")
                 W.countdown(v, R.id.w_count, next.second, now)
                 v.setViewVisibility(R.id.w_count, View.VISIBLE)
@@ -37,7 +37,7 @@ class PrayerWidgetProvider : HomeWidgetProvider() {
             for ((k, i) in W.fard.withIndex()) {
                 val t = today?.t?.getOrNull(i)
                 val mark = when (status.getOrNull(k)) { 'p' -> " ✓"; 'q' -> " ↺"; 'm' -> " ✗"; else -> "" }
-                v.setTextViewText(cols[k], "${W.names[i]}$mark\n${if (t != null) W.shortTime(t) else "--"}")
+                v.setTextViewText(cols[k], "${if (t != null) W.name(i, t) else W.names[i]}$mark\n${if (t != null) W.shortTime(t) else "--"}")
                 val isNext = next != null && next.first == i && today != null && today.t[i] == next.second
                 v.setTextColor(cols[k], if (isNext) W.accent[ph] else if (mark.isNotEmpty()) W.text[ph] else W.muted[ph])
             }
@@ -59,7 +59,7 @@ class NextPrayerWidgetProvider : HomeWidgetProvider() {
             v.setTextColor(R.id.w_label, W.accent[ph])
             v.setTextColor(R.id.w_count, W.text[ph])
             if (next != null) {
-                v.setTextViewText(R.id.w_label, "${W.names[next.first]} · ${W.time(next.second)}")
+                v.setTextViewText(R.id.w_label, "${W.name(next.first, next.second)} · ${W.time(next.second)}")
                 W.countdown(v, R.id.w_count, next.second, now)
             } else {
                 v.setTextViewText(R.id.w_label, "Open the app")

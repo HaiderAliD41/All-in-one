@@ -26,7 +26,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       msg = await f();
     } catch (e) {
-      msg = 'Failed: $e';
+      msg = e is String ? e : Backup.explain(e);
     }
     if (mounted) {
       setState(() => _busy = false);
@@ -206,6 +206,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 }),
               ),
             ]),
+            GroupSection(
+              header: "Jumu'ah",
+              footer: 'On Fridays Zuhr shows as Jumu\'ah. The reminder comes 45 minutes before the khutbah.',
+              children: [
+                SettingsTile(
+                  icon: CupertinoIcons.building_2_fill,
+                  color: const Color(0xFF0A8C6C),
+                  title: 'Khutbah time',
+                  value: (st['jumuahTime'] as String?) ?? '13:30',
+                  onTap: () async {
+                    final p0 = ((st['jumuahTime'] as String?) ?? '13:30').split(':');
+                    final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: int.parse(p0[0]), minute: int.parse(p0[1])));
+                    if (t != null) {
+                      s.setSetting('jumuahTime', '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
+                      _resched();
+                    }
+                  },
+                ),
+                SwitchTile(
+                  icon: CupertinoIcons.bell_fill,
+                  color: const Color(0xFFFF9500),
+                  title: "Jumu'ah reminder",
+                  value: st['jumuahRemind'] != false,
+                  onChanged: (v) {
+                    s.setSetting('jumuahRemind', v);
+                    _resched();
+                  },
+                ),
+              ],
+            ),
+            GroupSection(footer: 'After you mark a prayer, asks which sunnah, nafl and witr you prayed with it.', children: [
+              SwitchTile(
+                icon: CupertinoIcons.checkmark_seal_fill,
+                color: const Color(0xFFAF52DE),
+                title: 'Ask about sunnah & nafl',
+                value: st['askSunnah'] != false,
+                onChanged: (v) => s.setSetting('askSunnah', v),
+              ),
+            ]),
             GroupSection(header: 'Minute adjustments', footer: 'Shift any prayer to match your masjid.', children: [
               for (final k in ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'])
                 SettingsTile(
@@ -317,7 +356,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/brand/icon.png', width: 56, height: 56)),
                 const SizedBox(height: 10),
                 Text('Sukoon', style: Theme.of(context).textTheme.titleLarge),
-                Text('Version 3.0', style: muted(context)),
+                Text('Version 3.1', style: muted(context)),
               ]),
             ),
           ]),

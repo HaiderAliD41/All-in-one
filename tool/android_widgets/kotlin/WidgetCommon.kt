@@ -22,6 +22,16 @@ object W {
     val names = arrayOf("Fajr", "Sunrise", "Zuhr", "Asr", "Maghrib", "Isha")
     val fard = intArrayOf(0, 2, 3, 4, 5)
 
+    /** Prayer name at a given time: Zuhr is Jumu'ah on Fridays. */
+    fun name(i: Int, millis: Long): String {
+        if (i == 2) {
+            val c = java.util.Calendar.getInstance()
+            c.timeInMillis = millis
+            if (c.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY) return "Jumu'ah"
+        }
+        return names[i]
+    }
+
     class Day(val date: String, val t: LongArray, val hijri: String)
 
     fun days(p: SharedPreferences): List<Day> {

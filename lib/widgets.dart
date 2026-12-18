@@ -32,7 +32,7 @@ class SectionTitle extends StatelessWidget {
 }
 
 void toast(BuildContext context, String msg) =>
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: Duration(seconds: msg.length > 60 ? 6 : 2)));
 
 String taskWhen(Map t, DateTime d) {
   final parts = <String>[];

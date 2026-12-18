@@ -71,6 +71,11 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
+      - name: Check signing key matches Google sign-in
+        run: |
+          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep SHA1
+          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep -q "4B:BC:47:B2:B4:99:50:47:05:E5:45:A7:FC:74:A1:49:7E:3A:65:B5"
+
       - name: Rename
         run: cp build/app/outputs/flutter-apk/app-release.apk "AllInOne-${{ github.run_number }}.apk"
 
