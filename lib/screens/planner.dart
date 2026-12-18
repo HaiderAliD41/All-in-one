@@ -17,8 +17,32 @@ class PlannerScreen extends StatelessWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Tasks & Journal'),
-          bottom: const TabBar(tabs: [Tab(text: 'Tasks'), Tab(text: 'Journal')]),
+          toolbarHeight: 70,
+          title: Text('Planner', style: Theme.of(context).textTheme.displaySmall),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(52),
+            child: Container(
+              height: 40,
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(color: Pal.of(context).surfaceHi, borderRadius: BorderRadius.circular(13)),
+              child: TabBar(
+                dividerHeight: 0,
+                indicatorSize: TabBarIndicatorSize.tab,
+                splashFactory: NoSplash.splashFactory,
+                overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+                indicator: BoxDecoration(
+                  color: Pal.of(context).isLight ? Colors.white : Pal.of(context).faint,
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 6, offset: const Offset(0, 2))],
+                ),
+                labelColor: Pal.of(context).text,
+                unselectedLabelColor: Pal.of(context).muted,
+                labelStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, fontSize: 14),
+                tabs: const [Tab(text: 'Tasks'), Tab(text: 'Journal')],
+              ),
+            ),
+          ),
         ),
         body: const TabBarView(children: [TasksView(), JournalGate()]),
       ),
@@ -59,7 +83,7 @@ class TasksView extends StatelessWidget {
             .toList()
           ..sort((a, b) => ((b['doneAt'] as String?) ?? '').compareTo((a['doneAt'] as String?) ?? ''));
 
-        return ListView(padding: const EdgeInsets.only(bottom: 80), children: [
+        return ListView(padding: EdgeInsets.only(bottom: 80 + MediaQuery.of(context).padding.bottom), children: [
           const SizedBox(height: 8),
           const QuickAdd(),
           Padding(
@@ -198,7 +222,7 @@ class _JournalViewState extends State<JournalView> {
     final s = AppStore.I;
     final isToday = dayKey(_day) == dayKey(DateTime.now());
     final entries = s.journal.keys.toList()..sort((a, b) => b.compareTo(a));
-    return ListView(padding: const EdgeInsets.only(bottom: 80), children: [
+    return ListView(padding: EdgeInsets.only(bottom: 80 + MediaQuery.of(context).padding.bottom), children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(children: [

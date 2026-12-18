@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -190,7 +191,7 @@ class _TodayScreenState extends State<TodayScreen> {
                         child: Container(
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(28),
                             gradient: LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
@@ -291,7 +292,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   );
                 },
               ),
-              const SizedBox(height: 28),
+              SizedBox(height: 28 + MediaQuery.of(context).padding.bottom),
             ]),
           ),
         ]),
@@ -357,21 +358,30 @@ class _SkyHeader extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: p.sky),
-          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(40)),
         ),
-        padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 8, 8, 14),
+        padding: EdgeInsets.fromLTRB(22, MediaQuery.of(context).padding.top + 10, 14, 18),
         child: Stack(children: [
           Positioned.fill(child: CustomPaint(painter: _ArcPainter(frac.clamp(0.0, 1.0), sun, onSky, p.phase))),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(
                 child: Text(name.isEmpty ? greet : '$greet, $name',
-                    style: TextStyle(color: onSky.withValues(alpha: 0.85), fontSize: 15)),
+                    style: TextStyle(color: onSky.withValues(alpha: 0.85), fontSize: 15, fontWeight: FontWeight.w500)),
               ),
-              IconButton(icon: Icon(Icons.settings_outlined, color: onSky), onPressed: onSettings),
+              GestureDetector(
+                onTap: onSettings,
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: onSky.withValues(alpha: 0.14)),
+                  child: Icon(CupertinoIcons.gear_alt_fill, color: onSky, size: 21),
+                ),
+              ),
             ]),
             Text(DateFormat('EEEE, d MMMM').format(now),
-                style: TextStyle(color: onSky, fontSize: 26, fontWeight: FontWeight.w600)),
+                style: TextStyle(
+                    color: onSky, fontFamily: 'InterDisplay', fontSize: 33, fontWeight: FontWeight.w700, letterSpacing: -1.1, height: 1.1)),
             const SizedBox(height: 2),
             Text(h.label, style: TextStyle(color: onSky.withValues(alpha: 0.8), fontSize: 14)),
             const SizedBox(height: 46),
@@ -462,7 +472,7 @@ class _PrayerHero extends StatelessWidget {
     final left = next.value.difference(now);
     return Card(
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(28),
         onTap: onOpenSalah,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -591,7 +601,7 @@ class _PrayerStrip extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
                   color: isCur ? p.primary.withValues(alpha: 0.16) : p.surfaceHi,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: isCur ? p.primary : Colors.transparent, width: 1.2),
                 ),
                 child: Column(children: [
@@ -629,7 +639,7 @@ class _StatTile extends StatelessWidget {
       child: Card(
         margin: const EdgeInsets.all(4),
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(28),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -704,7 +714,7 @@ class _Countdowns extends StatelessWidget {
   Widget _chip(BuildContext c, IconData i, String t, Color col) => Container(
         margin: const EdgeInsets.only(right: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(color: col.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: col.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(28)),
         child: Row(children: [
           Icon(i, size: 16, color: col),
           const SizedBox(width: 6),
@@ -787,7 +797,7 @@ class _QuranMini extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.fromLTRB(14, 6, 5, 6),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(28),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -827,7 +837,7 @@ class _BookMini extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.fromLTRB(5, 6, 14, 6),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(28),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(14),

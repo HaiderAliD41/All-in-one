@@ -1,7 +1,7 @@
 name: all_in_one
 description: Personal all-in-one app - Salah, Quran, books, tasks and journal.
 publish_to: 'none'
-version: 1.0.0+1
+version: 3.0.0+12
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -30,6 +30,7 @@ dependencies:
   scrollable_positioned_list: ^0.3.8
   just_audio: ^0.9.40
   home_widget: ^0.7.0
+  cupertino_icons: ^1.0.8
 
 dev_dependencies:
   flutter_test:
@@ -40,7 +41,25 @@ flutter:
   uses-material-design: true
   assets:
     - assets/quran/
+    - assets/brand/
   fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/ui_fonts/Inter-Regular.otf
+        - asset: assets/ui_fonts/Inter-Medium.otf
+          weight: 500
+        - asset: assets/ui_fonts/Inter-SemiBold.otf
+          weight: 600
+        - asset: assets/ui_fonts/Inter-Bold.otf
+          weight: 700
+    - family: InterDisplay
+      fonts:
+        - asset: assets/ui_fonts/InterDisplay-Light.otf
+          weight: 300
+        - asset: assets/ui_fonts/InterDisplay-SemiBold.otf
+          weight: 600
+        - asset: assets/ui_fonts/InterDisplay-Bold.otf
+          weight: 700
     - family: AmiriQuran
       fonts:
         - asset: assets/fonts/AmiriQuran.ttf

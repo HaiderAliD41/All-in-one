@@ -26,7 +26,7 @@ perms = [
 if 'ACCESS_COARSE_LOCATION' not in s:
     block = ''.join(f'    <uses-permission android:name="{p}"/>\n' for p in perms)
     s = s.replace('<application', block + '    <application', 1)
-s = re.sub(r'android:label="[^"]*"', 'android:label="All-in-One"', s, count=1)
+s = re.sub(r'android:label="[^"]*"', 'android:label="Sukoon"', s, count=1)
 receivers = '''
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">

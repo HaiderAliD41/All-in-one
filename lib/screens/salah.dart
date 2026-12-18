@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -6,6 +7,7 @@ import '../location.dart';
 import '../notify.dart';
 import '../prayer.dart';
 import '../store.dart';
+import '../ui.dart';
 import '../widgets.dart';
 
 Color statusColor(BuildContext c, String? s) {
@@ -97,8 +99,7 @@ class _SalahScreenState extends State<SalahScreen> {
         final isToday = dayKey(_day) == dayKey(DateTime.now());
         final day = s.peekDay(_day);
         return Scaffold(
-          appBar: AppBar(title: const Text('Salah')),
-          body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+          body: LargeTitlePage(title: 'Salah', children: [
             // date switcher
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),

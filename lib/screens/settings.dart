@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -7,6 +8,7 @@ import '../location.dart';
 import '../notify.dart';
 import '../prayer.dart';
 import '../store.dart';
+import '../ui.dart';
 import '../widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -34,6 +36,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _resched() => Notify.rescheduleAll();
 
+  Future<void> _editName(Map st) async {
+    final c = TextEditingController(text: st['name'] as String? ?? '');
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Your name'),
+        content: TextField(controller: c, autofocus: true, textCapitalization: TextCapitalization.words),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (v != null) AppStore.I.setSetting('name', v);
+  }
+
+  Future<void> _pickMethod(Map st) async {
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text('Calculation method', style: Theme.of(ctx).textTheme.titleLarge),
+          ),
+          GroupSection(children: [
+            for (final m in calcMethods)
+              SettingsTile(
+                title: m.name,
+                chevron: false,
+                trailing: m.id == st['method'] ? Icon(CupertinoIcons.checkmark_alt, color: Pal.of(ctx).primary) : null,
+                onTap: () => Navigator.pop(ctx, m.id),
+              ),
+          ]),
+        ]),
+      ),
+    );
+    if (v != null) {
+      AppStore.I.setSetting('method', v);
+      _resched();
+    }
+  }
+
+  Future<void> _restore() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restore backup?'),
+        content: const Text('Everything on this phone will be replaced by the backup from Drive.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Restore')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _run(() async {
+        final m = await Backup.restore();
+        _resched();
+        return m;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -41,231 +107,218 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context, _) {
         final s = AppStore.I;
         final st = s.settings;
+        final p = Pal.of(context);
         final off = (st['hijriOffset'] as num).toInt();
         final last = st['lastBackup'] as String?;
+        final name = (st['name'] as String?)?.isNotEmpty == true ? st['name'] as String : 'Your name';
         return Scaffold(
-          appBar: AppBar(title: const Text('Settings')),
-          body: ListView(padding: const EdgeInsets.only(bottom: 40), children: [
-            if (_busy) const LinearProgressIndicator(),
-            // ---------------- look ----------------
-            const SectionTitle('Look'),
-            Card(
-              child: Column(children: [
-                ListTile(
-                  leading: const Icon(Icons.person_outline),
-                  title: Text((st['name'] as String?)?.isNotEmpty == true ? st['name'] as String : 'Your name'),
-                  subtitle: Text('Used in the greeting', style: muted(context)),
-                  onTap: () async {
-                    final c = TextEditingController(text: st['name'] as String? ?? '');
-                    final v = await showDialog<String>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('Your name'),
-                        content: TextField(controller: c, autofocus: true),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-                          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
-                        ],
+          body: LargeTitlePage(title: 'Settings', tabRoot: false, children: [
+            if (_busy) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: LinearProgressIndicator()),
+            // profile card
+            GroupSection(children: [
+              InkWell(
+                onTap: () => _editName(st),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(children: [
+                    Container(
+                      width: 58,
+                      height: 58,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(colors: [p.primary, p.accent], begin: Alignment.topLeft, end: Alignment.bottomRight),
                       ),
-                    );
-                    if (v != null) s.setSetting('name', v);
-                  },
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Theme', style: Theme.of(context).textTheme.bodyLarge),
-                    Text('Auto: bright by day, purple from 75 min before Maghrib, dark an hour after Isha',
-                        style: muted(context)),
-                    const SizedBox(height: 10),
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(value: 'auto', label: Text('Auto')),
-                        ButtonSegment(value: 'day', label: Text('Day')),
-                        ButtonSegment(value: 'evening', label: Text('Evening')),
-                        ButtonSegment(value: 'night', label: Text('Night')),
-                      ],
-                      selected: {st['themeMode'] as String? ?? 'auto'},
-                      onSelectionChanged: (v) => s.setSetting('themeMode', v.first),
+                      alignment: Alignment.center,
+                      child: Text(name.characters.first.toUpperCase(),
+                          style: const TextStyle(fontFamily: 'InterDisplay', fontSize: 26, fontWeight: FontWeight.w700, color: Colors.white)),
                     ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(name, style: Theme.of(context).textTheme.titleLarge),
+                        const SizedBox(height: 2),
+                        Text(st['account'] as String? ?? 'Name used in your greeting', style: muted(context)),
+                      ]),
+                    ),
+                    Icon(CupertinoIcons.chevron_forward, size: 17, color: p.muted),
                   ]),
                 ),
-              ]),
+              ),
+            ]),
+            // ---------------- look ----------------
+            GroupSection(
+              header: 'Appearance',
+              footer: 'Auto: bright by day, purple from 75 min before Maghrib, dark an hour after Isha.',
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: CupertinoSlidingSegmentedControl<String>(
+                      groupValue: st['themeMode'] as String? ?? 'auto',
+                      backgroundColor: p.surfaceHi,
+                      thumbColor: p.isLight ? Colors.white : p.faint,
+                      padding: const EdgeInsets.all(3),
+                      children: {
+                        for (final e in const {'auto': 'Auto', 'day': 'Day', 'evening': 'Evening', 'night': 'Night'}.entries)
+                          e.key: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(e.value, style: TextStyle(color: p.text, fontWeight: FontWeight.w600, fontSize: 14)),
+                          ),
+                      },
+                      onValueChanged: (v) {
+                        if (v != null) s.setSetting('themeMode', v);
+                      },
+                    ),
+                  ),
+                ),
+              ],
             ),
             // ---------------- prayer ----------------
-            const SectionTitle('Prayer times'),
-            Card(
-              child: Column(children: [
-                ListTile(
-                  title: const Text('Calculation method'),
-                  subtitle: Text(methodById(st['method'] as String).name, style: muted(context)),
-                  onTap: () async {
-                    final v = await showDialog<String>(
-                      context: context,
-                      builder: (ctx) => SimpleDialog(title: const Text('Calculation method'), children: [
-                        for (final m in calcMethods)
-                          SimpleDialogOption(
-                            onPressed: () => Navigator.pop(ctx, m.id),
-                            child: Text('${m.id == st['method'] ? '✓ ' : ''}${m.name}'),
-                          ),
-                      ]),
-                    );
-                    if (v != null) {
-                      s.setSetting('method', v);
-                      _resched();
-                    }
-                  },
-                ),
-                SwitchListTile(
-                  title: const Text('Hanafi Asr'),
-                  subtitle: Text('Off = Shafi / Maliki / Hanbali (earlier Asr)', style: muted(context)),
-                  value: st['hanafi'] == true,
-                  onChanged: (v) {
-                    s.setSetting('hanafi', v);
-                    _resched();
-                  },
-                ),
-                ListTile(
-                  title: Text(st['locName'] as String),
-                  subtitle: Text('Location used for prayer times', style: muted(context)),
-                  trailing: TextButton(
-                      onPressed: () => _run(() async {
-                            final m = await updateLocation(ask: true);
-                            _resched();
-                            return m;
-                          }),
-                      child: const Text('Update')),
-                ),
-                ExpansionTile(
-                  title: const Text('Minute adjustments'),
-                  subtitle: Text('Shift any prayer to match your masjid', style: muted(context)),
-                  children: [
-                    for (final k in ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'])
-                      ListTile(
-                        dense: true,
-                        title: Text(prayerNames[k]!),
-                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                          IconButton(icon: const Icon(Icons.remove), onPressed: () => _adj(k, -1)),
-                          SizedBox(width: 44, child: Center(child: Text('${_off(k)} min'))),
-                          IconButton(icon: const Icon(Icons.add), onPressed: () => _adj(k, 1)),
-                        ]),
-                      ),
-                  ],
-                ),
-              ]),
-            ),
-            // ---------------- hijri ----------------
-            const SectionTitle('Hijri date'),
-            Card(
-              child: ListTile(
-                title: Text(toHijri(DateTime.now(), offset: off).label),
-                subtitle: Text('Adjust to match local moon sighting', style: muted(context)),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(icon: const Icon(Icons.remove), onPressed: () => s.setSetting('hijriOffset', off - 1)),
-                  Text(off > 0 ? '+$off' : '$off'),
-                  IconButton(icon: const Icon(Icons.add), onPressed: () => s.setSetting('hijriOffset', off + 1)),
-                ]),
+            GroupSection(header: 'Prayer times', children: [
+              SettingsTile(
+                icon: CupertinoIcons.compass,
+                color: const Color(0xFF34C759),
+                title: 'Calculation method',
+                subtitle: methodById(st['method'] as String).name,
+                onTap: () => _pickMethod(st),
               ),
-            ),
+              SwitchTile(
+                icon: CupertinoIcons.sun_haze,
+                color: const Color(0xFFFF9500),
+                title: 'Hanafi Asr',
+                subtitle: 'Off = Shafi / Maliki / Hanbali',
+                value: st['hanafi'] == true,
+                onChanged: (v) {
+                  s.setSetting('hanafi', v);
+                  _resched();
+                },
+              ),
+              SettingsTile(
+                icon: CupertinoIcons.location_fill,
+                color: const Color(0xFF007AFF),
+                title: st['locName'] as String,
+                subtitle: 'Tap to update from GPS',
+                onTap: () => _run(() async {
+                  final m = await updateLocation(ask: true);
+                  _resched();
+                  return m;
+                }),
+              ),
+            ]),
+            GroupSection(header: 'Minute adjustments', footer: 'Shift any prayer to match your masjid.', children: [
+              for (final k in ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'])
+                SettingsTile(
+                  title: prayerNames[k]!,
+                  chevron: false,
+                  trailing: Stepper2(
+                    label: '${_off(k) > 0 ? '+' : ''}${_off(k)} min',
+                    onMinus: () => _adj(k, -1),
+                    onPlus: () => _adj(k, 1),
+                  ),
+                ),
+            ]),
+            // ---------------- hijri ----------------
+            GroupSection(header: 'Hijri date', footer: 'Adjust to match local moon sighting.', children: [
+              SettingsTile(
+                icon: CupertinoIcons.moon_fill,
+                color: const Color(0xFF5856D6),
+                title: toHijri(DateTime.now(), offset: off).label,
+                chevron: false,
+                trailing: Stepper2(
+                  label: off > 0 ? '+$off' : '$off',
+                  onMinus: () => s.setSetting('hijriOffset', off - 1),
+                  onPlus: () => s.setSetting('hijriOffset', off + 1),
+                ),
+              ),
+            ]),
             // ---------------- notifications ----------------
-            const SectionTitle('Notifications'),
-            Card(
-              child: Column(children: [
-                SwitchListTile(
-                  title: const Text('Prayer time notifications'),
-                  value: st['prayerNotif'] == true,
-                  onChanged: (v) {
-                    s.setSetting('prayerNotif', v);
-                    _resched();
-                  },
-                ),
-                SwitchListTile(
-                  title: const Text('Surah Al-Kahf on Friday'),
-                  subtitle: Text('20 minutes after Fajr', style: muted(context)),
-                  value: st['kahf'] == true,
-                  onChanged: (v) {
-                    s.setSetting('kahf', v);
-                    _resched();
-                  },
-                ),
-                ListTile(
-                  title: const Text('Allow notifications & exact alarms'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () async {
-                    await Notify.requestPermissions();
-                    _resched();
-                  },
-                ),
-              ]),
-            ),
+            GroupSection(header: 'Notifications', children: [
+              SwitchTile(
+                icon: CupertinoIcons.bell_fill,
+                color: const Color(0xFFFF3B30),
+                title: 'Prayer times',
+                value: st['prayerNotif'] == true,
+                onChanged: (v) {
+                  s.setSetting('prayerNotif', v);
+                  _resched();
+                },
+              ),
+              SwitchTile(
+                icon: CupertinoIcons.book_fill,
+                color: const Color(0xFF30B0C7),
+                title: 'Surah Al-Kahf on Friday',
+                subtitle: '20 minutes after Fajr',
+                value: st['kahf'] == true,
+                onChanged: (v) {
+                  s.setSetting('kahf', v);
+                  _resched();
+                },
+              ),
+              SettingsTile(
+                icon: CupertinoIcons.alarm_fill,
+                color: const Color(0xFF8E8E93),
+                title: 'Allow notifications & alarms',
+                onTap: () async {
+                  await Notify.requestPermissions();
+                  _resched();
+                },
+              ),
+            ]),
             // ---------------- backup ----------------
-            if (kBackupEnabled) const SectionTitle('Google Drive backup'),
-            if (kBackupEnabled) Card(
-              child: Column(children: [
-                ListTile(
-                  leading: const Icon(Icons.account_circle_outlined),
-                  title: Text(st['account'] as String? ?? 'Not signed in'),
-                  subtitle: Text(
-                      last == null
-                          ? 'No backup yet'
-                          : 'Last backup ${DateFormat('d MMM, h:mm a').format(DateTime.parse(last))}',
-                      style: muted(context)),
-                  trailing: st['account'] == null
-                      ? FilledButton(
-                          onPressed: () => _run(() async {
-                                final e = await Backup.signIn();
-                                return e == null ? 'Sign-in cancelled' : 'Signed in as $e';
-                              }),
-                          child: const Text('Sign in'))
-                      : TextButton(
-                          onPressed: () => _run(() async {
-                                await Backup.signOut();
-                                return 'Signed out';
-                              }),
-                          child: const Text('Sign out')),
-                ),
-                SwitchListTile(
-                  title: const Text('Automatic daily backup'),
-                  subtitle: Text('Backs up to "All-in-One Backup" in your Drive about once a day, when you open or leave the app',
-                      style: muted(context)),
-                  value: st['autoBackup'] == true,
-                  onChanged: (v) => s.setSetting('autoBackup', v),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.cloud_upload_outlined),
-                  title: const Text('Back up now'),
-                  onTap: () => _run(() => Backup.backupNow(interactive: true)),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.cloud_download_outlined),
-                  title: const Text('Restore from Drive'),
-                  subtitle: Text('Replaces the data on this phone with your last backup', style: muted(context)),
-                  onTap: () async {
-                    final ok = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('Restore backup?'),
-                        content: const Text('Everything on this phone will be replaced by the backup from Drive.'),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Restore')),
-                        ],
-                      ),
-                    );
-                    if (ok == true) {
-                      await _run(() async {
-                        final m = await Backup.restore();
-                        _resched();
-                        return m;
-                      });
-                    }
-                  },
-                ),
-              ]),
-            ),
+            if (kBackupEnabled)
+              GroupSection(
+                header: 'Google Drive backup',
+                footer: 'Backs up to "All-in-One Backup" in your Drive about once a day, when you open or leave the app.',
+                children: [
+                  SettingsTile(
+                    icon: CupertinoIcons.person_crop_circle_fill,
+                    color: const Color(0xFF007AFF),
+                    title: st['account'] as String? ?? 'Not signed in',
+                    subtitle: last == null ? 'No backup yet' : 'Last backup ${DateFormat('d MMM, h:mm a').format(DateTime.parse(last))}',
+                    chevron: false,
+                    trailing: TextButton(
+                      onPressed: () => _run(() async {
+                        if (st['account'] == null) {
+                          final e = await Backup.signIn();
+                          return e == null ? 'Sign-in cancelled' : 'Signed in as $e';
+                        }
+                        await Backup.signOut();
+                        return 'Signed out';
+                      }),
+                      child: Text(st['account'] == null ? 'Sign in' : 'Sign out'),
+                    ),
+                  ),
+                  SwitchTile(
+                    icon: CupertinoIcons.arrow_2_circlepath,
+                    color: const Color(0xFF34C759),
+                    title: 'Automatic daily backup',
+                    value: st['autoBackup'] == true,
+                    onChanged: (v) => s.setSetting('autoBackup', v),
+                  ),
+                  SettingsTile(
+                    icon: CupertinoIcons.cloud_upload_fill,
+                    color: const Color(0xFF5AC8FA),
+                    title: 'Back up now',
+                    onTap: () => _run(() => Backup.backupNow(interactive: true)),
+                  ),
+                  SettingsTile(
+                    icon: CupertinoIcons.cloud_download_fill,
+                    color: const Color(0xFFFF9500),
+                    title: 'Restore from Drive',
+                    subtitle: 'Replaces the data on this phone',
+                    onTap: _restore,
+                  ),
+                ],
+              ),
             Padding(
-              padding: EdgeInsets.all(20),
-              child: Text('All-in-One · v2.1 · with home-screen widgets', style: muted(context), textAlign: TextAlign.center),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+              child: Column(children: [
+                ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/brand/icon.png', width: 56, height: 56)),
+                const SizedBox(height: 10),
+                Text('Sukoon', style: Theme.of(context).textTheme.titleLarge),
+                Text('Version 3.0', style: muted(context)),
+              ]),
             ),
           ]),
         );

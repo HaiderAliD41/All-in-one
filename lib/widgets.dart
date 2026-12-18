@@ -16,11 +16,16 @@ class SectionTitle extends StatelessWidget {
   const SectionTitle(this.text, {super.key, this.trailing});
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 12, 4),
-        child: Row(children: [
+        padding: const EdgeInsets.fromLTRB(22, 22, 14, 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
           Expanded(
-              child: Text(text.toUpperCase(),
-                  style: TextStyle(letterSpacing: 1.2, fontSize: 12, color: Pal.of(context).muted, fontWeight: FontWeight.w600))),
+              child: Text(text,
+                  style: TextStyle(
+                      fontFamily: 'InterDisplay',
+                      letterSpacing: -0.5,
+                      fontSize: 22,
+                      color: Pal.of(context).text,
+                      fontWeight: FontWeight.w700))),
           if (trailing != null) trailing!,
         ]),
       );
@@ -75,7 +80,9 @@ class TaskTile extends StatelessWidget {
       dense: true,
       leading: Checkbox(
         value: done,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        shape: const CircleBorder(),
+        side: BorderSide(color: p.muted.withValues(alpha: 0.6), width: 1.6),
+        activeColor: p.good,
         onChanged: (_) => s.toggleTaskDone(task['id'] as String, day),
       ),
       title: Text(task['title'] as String,

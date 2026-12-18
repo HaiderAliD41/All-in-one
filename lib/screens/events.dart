@@ -1,9 +1,11 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../events_src.dart';
 import '../notify.dart';
 import '../store.dart';
+import '../ui.dart';
 import '../widgets.dart';
 
 class EventsScreen extends StatelessWidget {
@@ -22,46 +24,55 @@ class EventsScreen extends StatelessWidget {
             return x.compareTo(y);
           });
         return Scaffold(
-          appBar: AppBar(title: const Text('Events & birthdays')),
           floatingActionButton: FloatingActionButton.extended(
-            icon: const Icon(Icons.add),
+            icon: const Icon(CupertinoIcons.add),
             label: const Text('Add'),
             onPressed: () => _add(context),
           ),
-          body: ListView(padding: const EdgeInsets.only(bottom: 90), children: [
-            SwitchListTile(
-              title: const Text('Show phone calendar events'),
-              subtitle: Text('Reads events from your phone / Google Calendar', style: muted(context)),
-              value: s.settings['phoneCalendar'] == true,
-              onChanged: (v) async {
-                if (v && !await ensureCalendarPermission()) {
-                  if (context.mounted) toast(context, 'Calendar permission not given');
-                  return;
-                }
-                s.setSetting('phoneCalendar', v);
-              },
-            ),
-            const SectionTitle('My events'),
-            if (list.isEmpty)
-              Padding(
-                padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
-                child: Text('Add birthdays, anniversaries and other dates. Yearly ones repeat automatically.', style: muted(context)),
+          body: LargeTitlePage(title: 'Events', tabRoot: false, children: [
+            GroupSection(footer: 'Reads events from your phone and Google Calendar.', children: [
+              SwitchTile(
+                icon: CupertinoIcons.calendar,
+                color: const Color(0xFFFF3B30),
+                title: 'Phone calendar',
+                value: s.settings['phoneCalendar'] == true,
+                onChanged: (v) async {
+                  if (v && !await ensureCalendarPermission()) {
+                    if (context.mounted) toast(context, 'Calendar permission not given');
+                    return;
+                  }
+                  s.setSetting('phoneCalendar', v);
+                },
               ),
-            for (final e in list)
-              Card(
-                child: ListTile(
-                  leading: Icon(e['yearly'] == true ? Icons.cake_outlined : Icons.event_outlined),
-                  title: Text(e['title'] as String),
-                  subtitle: Text(_sub(e, now), style: muted(context)),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () {
-                      s.deleteEvent(e['id'] as String);
-                      Notify.rescheduleAll();
-                    },
+            ]),
+            GroupSection(
+              header: 'My events',
+              footer: list.isEmpty ? 'Add birthdays, anniversaries and other dates. Yearly ones repeat automatically.' : null,
+              children: [
+                for (final e in list)
+                  SettingsTile(
+                    icon: e['yearly'] == true ? CupertinoIcons.gift_fill : CupertinoIcons.calendar_today,
+                    color: e['yearly'] == true ? const Color(0xFFFF2D55) : const Color(0xFF5856D6),
+                    title: e['title'] as String,
+                    subtitle: _sub(e, now),
+                    chevron: false,
+                    trailing: IconButton(
+                      icon: Icon(CupertinoIcons.trash, size: 20, color: Pal.of(context).bad),
+                      onPressed: () {
+                        s.deleteEvent(e['id'] as String);
+                        Notify.rescheduleAll();
+                      },
+                    ),
                   ),
-                ),
-              ),
+                if (list.isEmpty)
+                  SettingsTile(
+                    icon: CupertinoIcons.add,
+                    color: const Color(0xFF34C759),
+                    title: 'Add your first event',
+                    onTap: () => _add(context),
+                  ),
+              ],
+            ),
           ]),
         );
       },
@@ -86,9 +97,9 @@ class EventsScreen extends StatelessWidget {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => Padding(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 18),
+          padding: EdgeInsets.fromLTRB(22, 4, 22, MediaQuery.of(ctx).viewInsets.bottom + 18),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('New event', style: Theme.of(ctx).textTheme.titleMedium),
+            Text('New event', style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 12),
             TextField(controller: title, decoration: const InputDecoration(hintText: "e.g. Ammi's birthday")),
             const SizedBox(height: 12),

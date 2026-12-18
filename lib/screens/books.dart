@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../books_data.dart';
 import '../notify.dart';
 import '../store.dart';
+import '../ui.dart';
 import '../widgets.dart';
 
 const shelves = {'reading': 'Reading', 'want': 'Want to read', 'paused': 'Paused', 'finished': 'Finished'};
@@ -85,11 +87,6 @@ class _BooksScreenState extends State<BooksScreen> {
           ..sort((a, b) => ((b['lastOpened'] as String?) ?? '').compareTo((a['lastOpened'] as String?) ?? ''));
         final stale = Books.stale();
         return Scaffold(
-          appBar: AppBar(title: const Text('Books'), actions: [
-            IconButton(
-                icon: const Icon(Icons.tune),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReadingSettingsScreen()))),
-          ]),
           floatingActionButton: FloatingActionButton.extended(
             icon: const Icon(Icons.add),
             label: const Text('Add book'),
@@ -121,7 +118,11 @@ class _BooksScreenState extends State<BooksScreen> {
                       ),
                     ),
           ),
-          body: ListView(padding: const EdgeInsets.only(bottom: 90), children: [
+          body: LargeTitlePage(title: 'Books', actions: [
+            IconButton(
+                icon: const Icon(Icons.tune),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReadingSettingsScreen()))),
+          ], children: [
             if (_busy) const LinearProgressIndicator(),
             // ---- goal + week ----
             Card(
@@ -249,7 +250,7 @@ class _BookCard extends StatelessWidget {
     final last = DateTime.tryParse(b['lastOpened'] as String? ?? '');
     return Card(
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(28),
         onTap: () => physical ? updatePage(context, b) : openBook(context, b['id'] as String),
         onLongPress: () => bookMenu(context, b),
         child: Padding(
@@ -709,7 +710,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           Container(
             margin: const EdgeInsets.only(top: 6),
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: _hlColors[2].withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: _hlColors[2].withValues(alpha: 0.18), borderRadius: BorderRadius.circular(14)),
             child: Text('✎ ${n['note']}', style: TextStyle(fontSize: fs * 0.85, color: fg)),
           ),
       ]),
@@ -905,7 +906,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             for (final h in hits)
               Card(
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(28),
                   onTap: () {
                     Navigator.pop(ctx);
                     _jump(h.index);
@@ -1010,37 +1011,42 @@ class ReadingSettingsScreen extends StatelessWidget {
         final goal = Books.goalMin();
         final stale = ((rs['staleDays'] as num?) ?? 5).toInt();
         return Scaffold(
-          appBar: AppBar(title: const Text('Reading settings')),
-          body: ListView(children: [
-            const SectionTitle('Daily goal'),
-            Card(
-              child: ListTile(
-                title: Text('$goal minutes a day'),
-                subtitle: Text('Paper books count about 2 minutes per page', style: muted(context)),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(icon: const Icon(Icons.remove), onPressed: () => set('goalMin', (goal - 5).clamp(5, 240))),
-                  IconButton(icon: const Icon(Icons.add), onPressed: () => set('goalMin', (goal + 5).clamp(5, 240))),
-                ]),
+          body: LargeTitlePage(title: 'Reading', tabRoot: false, children: [
+            GroupSection(header: 'Daily goal', footer: 'Paper books count about 2 minutes per page.', children: [
+              SettingsTile(
+                icon: CupertinoIcons.timer,
+                color: const Color(0xFFFF9500),
+                title: '$goal min a day',
+                chevron: false,
+                trailing: Stepper2(
+                  label: '',
+                  onMinus: () => set('goalMin', (goal - 5).clamp(5, 240)),
+                  onPlus: () => set('goalMin', (goal + 5).clamp(5, 240)),
+                ),
               ),
-            ),
-            const SectionTitle('Nudges'),
-            Card(
-              child: Column(children: [
-                ListTile(
-                  title: Text('Remind me after $stale days without opening a book'),
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    IconButton(icon: const Icon(Icons.remove), onPressed: () => set('staleDays', (stale - 1).clamp(1, 30))),
-                    IconButton(icon: const Icon(Icons.add), onPressed: () => set('staleDays', (stale + 1).clamp(1, 30))),
-                  ]),
+            ]),
+            GroupSection(header: 'Nudges', children: [
+              SettingsTile(
+                icon: CupertinoIcons.hand_raised_fill,
+                color: const Color(0xFFAF52DE),
+                title: 'Nudge after $stale days',
+                subtitle: 'Without opening a book',
+                chevron: false,
+                trailing: Stepper2(
+                  label: '',
+                  onMinus: () => set('staleDays', (stale - 1).clamp(1, 30)),
+                  onPlus: () => set('staleDays', (stale + 1).clamp(1, 30)),
                 ),
-                SwitchListTile(
-                  title: const Text('Weekly summary notification'),
-                  subtitle: Text('Fridays at 8 pm. Open it in Books → Weekly summary to email it.', style: muted(context)),
-                  value: rs['weekly'] != false,
-                  onChanged: (v) => set('weekly', v),
-                ),
-              ]),
-            ),
+              ),
+              SwitchTile(
+                icon: CupertinoIcons.chart_bar_alt_fill,
+                color: const Color(0xFF34C759),
+                title: 'Weekly summary',
+                subtitle: 'Fridays at 8 pm, with a one-tap email',
+                value: rs['weekly'] != false,
+                onChanged: (v) => set('weekly', v),
+              ),
+            ]),
           ]),
         );
       },

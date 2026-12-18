@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'backup.dart';
 import 'location.dart';
@@ -11,6 +13,7 @@ import 'screens/salah.dart';
 import 'screens/today.dart';
 import 'store.dart';
 import 'theme.dart';
+import 'ui.dart';
 import 'widget_sync.dart';
 import 'package:home_widget/home_widget.dart';
 
@@ -30,8 +33,9 @@ class AllInOneApp extends StatelessWidget {
     return ValueListenableBuilder<Phase>(
       valueListenable: phaseController,
       builder: (context, phase, _) => MaterialApp(
-        title: 'All-in-One',
+        title: 'Sukoon',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const AppleScroll(),
         theme: buildTheme(Pal.forPhase(phase)),
         themeAnimationDuration: const Duration(milliseconds: 900),
         home: const Shell(),
@@ -108,18 +112,38 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       const QuranScreen(),
       const PlannerScreen(),
     ];
-    return Scaffold(
-      body: IndexedStack(index: _tab, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: go,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.wb_sunny_outlined), selectedIcon: Icon(Icons.wb_sunny), label: 'Today'),
-          NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Books'),
-          NavigationDestination(icon: Icon(Icons.mosque_outlined), selectedIcon: Icon(Icons.mosque), label: 'Salah'),
-          NavigationDestination(icon: Icon(Icons.auto_stories_outlined), selectedIcon: Icon(Icons.auto_stories), label: 'Quran'),
-          NavigationDestination(icon: Icon(Icons.checklist_outlined), selectedIcon: Icon(Icons.checklist), label: 'Tasks'),
-        ],
+    final p = Pal.of(context);
+    final mq = MediaQuery.of(context);
+    // Pages draw under the floating frosted tab bar; their safe area grows so FABs and lists clear it.
+    final inner = mq.copyWith(
+      padding: mq.padding.copyWith(bottom: mq.padding.bottom + 84),
+      viewPadding: mq.viewPadding.copyWith(bottom: mq.viewPadding.bottom + 84),
+    );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (p.isLight ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light).copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+      ),
+      child: Scaffold(
+        body: Stack(children: [
+          MediaQuery(data: inner, child: IndexedStack(index: _tab, children: pages)),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: FrostedTabBar(
+              index: _tab,
+              onTap: go,
+              items: const [
+                (CupertinoIcons.sun_max, CupertinoIcons.sun_max_fill, 'Today'),
+                (CupertinoIcons.book, CupertinoIcons.book_fill, 'Books'),
+                (Icons.mosque_outlined, Icons.mosque, 'Salah'),
+                (CupertinoIcons.moon_stars, CupertinoIcons.moon_stars_fill, 'Quran'),
+                (CupertinoIcons.checkmark_circle, CupertinoIcons.checkmark_circle_fill, 'Tasks'),
+              ],
+            ),
+          ),
+        ]),
       ),
     );
   }

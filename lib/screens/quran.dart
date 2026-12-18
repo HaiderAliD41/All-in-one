@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -8,6 +9,7 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../quran_data.dart';
 import '../store.dart';
+import '../ui.dart';
 import '../widgets.dart';
 
 const reciters = {
@@ -59,27 +61,23 @@ class _QuranScreenState extends State<QuranScreen> {
     final goal = QuranProgress.goalPages;
     final total = QuranProgress.readCount();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Quran'),
-        actions: [
+      body: LargeTitlePage(title: 'Quran', actions: [
           IconButton(
               icon: const Icon(Icons.search),
               onPressed: () => showSearch(context: context, delegate: _AyahSearch())),
           IconButton(
               icon: const Icon(Icons.tune),
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const QuranSettingsScreen()))),
-        ],
-      ),
-      body: ListView(padding: const EdgeInsets.only(bottom: 30), children: [
+        ], children: [
         // continue card
         Card(
           child: InkWell(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(28),
             onTap: () => openReader(context, last.s, ayah: last.v),
             child: Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(28),
                 gradient: LinearGradient(colors: [p.primary.withValues(alpha: 0.25), p.accent.withValues(alpha: 0.12)]),
               ),
               child: Row(children: [
@@ -159,7 +157,7 @@ class _QuranScreenState extends State<QuranScreen> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: p.surfaceHi,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(color: p.primary.withValues(alpha: 0.4)),
             ),
             child: Text('${s.n}', style: TextStyle(color: p.primary, fontWeight: FontWeight.w600)),
@@ -202,14 +200,14 @@ class _QuranScreenState extends State<QuranScreen> {
                 final r = Quran.I.juzRange(j);
                 final frac = QuranProgress.readCount(r[0], r[1]) / (r[1] - r[0] + 1);
                 return InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(18),
                   onTap: () {
                     final a = Quran.I.ayahs[r[0]];
                     openReader(context, a.s, ayah: a.v);
                   },
                   child: Container(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(18),
                       color: Color.lerp(p.surfaceHi, p.primary, frac),
                       border: Border.all(color: p.faint),
                     ),
@@ -426,7 +424,7 @@ class _QuranReaderState extends State<QuranReader> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                            color: p.surfaceHi, borderRadius: BorderRadius.circular(8)),
+                            color: p.surfaceHi, borderRadius: BorderRadius.circular(12)),
                         child: Text(a.key, style: TextStyle(fontSize: 12, color: p.primary)),
                       ),
                       if (a.sajdah) ...[
@@ -458,7 +456,7 @@ class _QuranReaderState extends State<QuranReader> {
                       const SizedBox(height: 8),
                       Container(
                         padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(color: p.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+                        decoration: BoxDecoration(color: p.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
                         child: Text(note, style: TextStyle(fontSize: 14, color: p.text)),
                       ),
                     ],
@@ -490,7 +488,7 @@ class _QuranReaderState extends State<QuranReader> {
         padding: const EdgeInsets.symmetric(vertical: 18),
         width: double.infinity,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(24),
           gradient: LinearGradient(colors: [p.primary.withValues(alpha: 0.18), p.accent.withValues(alpha: 0.12)]),
         ),
         child: Column(children: [
@@ -802,82 +800,85 @@ class _QuranSettingsScreenState extends State<QuranSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final q = QuranProgress.raw;
+    final reciter = (q['reciter'] as String?) ?? 'Alafasy_128kbps';
+    final pal = Pal.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Quran settings')),
-      body: ListView(padding: const EdgeInsets.only(bottom: 30), children: [
-        if (_busy != null) LinearProgressIndicator(value: _prog),
-        const SectionTitle('Daily goal'),
-        Card(
-          child: ListTile(
-            title: Text('${QuranProgress.goalPages} pages a day'),
-            subtitle: Text('About ${(604 / (QuranProgress.goalPages == 0 ? 1 : QuranProgress.goalPages)).ceil()} days for a khatam', style: muted(context)),
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(icon: const Icon(Icons.remove), onPressed: () => setState(() => QuranProgress.set('goalPages', (QuranProgress.goalPages - 1).clamp(1, 40)))),
-              IconButton(icon: const Icon(Icons.add), onPressed: () => setState(() => QuranProgress.set('goalPages', (QuranProgress.goalPages + 1).clamp(1, 40)))),
-            ]),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.alarm),
-            title: Text('Reminder at ${q['reminder'] ?? '21:00'} if goal not done'),
-            onTap: () async {
-              final p = ((q['reminder'] as String?) ?? '21:00').split(':');
-              final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1])));
-              if (t != null) {
-                QuranProgress.set('reminder', '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
-                setState(() {});
-              }
-            },
-          ),
-        ),
-        const SectionTitle('Recitation'),
-        Card(
-          child: Column(children: [
-            for (final r in reciters.entries)
-              RadioListTile<String>(
-                value: r.key,
-                groupValue: (q['reciter'] as String?) ?? 'Alafasy_128kbps',
-                title: Text(r.value),
-                onChanged: (v) => setState(() => QuranProgress.set('reciter', v)),
+      body: LargeTitlePage(title: 'Quran settings', tabRoot: false, children: [
+        if (_busy != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: LinearProgressIndicator(value: _prog)),
+        GroupSection(
+          header: 'Daily goal',
+          footer: 'About ${(604 / (QuranProgress.goalPages == 0 ? 1 : QuranProgress.goalPages)).ceil()} days for a khatam.',
+          children: [
+            SettingsTile(
+              icon: CupertinoIcons.flag_fill,
+              color: const Color(0xFF34C759),
+              title: '${QuranProgress.goalPages} pages a day',
+              chevron: false,
+              trailing: Stepper2(
+                label: '',
+                onMinus: () => setState(() => QuranProgress.set('goalPages', (QuranProgress.goalPages - 1).clamp(1, 40))),
+                onPlus: () => setState(() => QuranProgress.set('goalPages', (QuranProgress.goalPages + 1).clamp(1, 40))),
               ),
-          ]),
+            ),
+            SettingsTile(
+              icon: CupertinoIcons.alarm_fill,
+              color: const Color(0xFFFF9500),
+              title: 'Reminder',
+              subtitle: 'Only if the goal is not done',
+              value: (q['reminder'] as String?) ?? '21:00',
+              onTap: () async {
+                final p = ((q['reminder'] as String?) ?? '21:00').split(':');
+                final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1])));
+                if (t != null) {
+                  QuranProgress.set('reminder', '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}');
+                  setState(() {});
+                }
+              },
+            ),
+          ],
         ),
-        const SectionTitle('Downloaded from quran.com'),
-        Card(
-          child: Column(children: [
-            if (QuranDownloads.installed.isEmpty)
-              ListTile(title: Text('Nothing downloaded yet. Tafsir opens online until you download one.', style: muted(context))),
+        GroupSection(header: 'Reciter', children: [
+          for (final r in reciters.entries)
+            SettingsTile(
+              title: r.value,
+              chevron: false,
+              trailing: r.key == reciter ? Icon(CupertinoIcons.checkmark_alt, color: pal.primary) : null,
+              onTap: () => setState(() => QuranProgress.set('reciter', r.key)),
+            ),
+        ]),
+        GroupSection(
+          header: 'Downloaded from quran.com',
+          footer:
+              'Built-in: Arabic (Uthmani), English (${Quran.I.loaded ? Quran.I.enName : ''}), Urdu (${Quran.I.loaded ? Quran.I.urName : ''}). Tafsir opens online until you download one.',
+          children: [
             for (final e in QuranDownloads.installed.entries)
-              ListTile(
-                leading: Icon((e.value as Map)['kind'] == 'tafsir' ? Icons.menu_book : Icons.translate),
-                title: Text((e.value as Map)['name'] as String),
+              SettingsTile(
+                icon: (e.value as Map)['kind'] == 'tafsir' ? CupertinoIcons.book_fill : CupertinoIcons.globe,
+                color: (e.value as Map)['kind'] == 'tafsir' ? const Color(0xFF5856D6) : const Color(0xFF007AFF),
+                title: (e.value as Map)['name'] as String,
+                chevron: false,
                 trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline),
+                  icon: Icon(CupertinoIcons.trash, color: pal.bad, size: 20),
                   onPressed: () async {
                     await QuranDownloads.remove(e.key);
                     setState(() {});
                   },
                 ),
               ),
-          ]),
-        ),
-        ListTile(
-          leading: const Icon(Icons.download),
-          title: const Text('Download a tafsir'),
-          subtitle: Text('Ibn Kathir, Maarif ul Quran, Tafheem, Bayan ul Quran and more', style: muted(context)),
-          onTap: _busy != null ? null : () => _pick('tafsir'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.translate),
-          title: const Text('Download another translation'),
-          onTap: _busy != null ? null : () => _pick('translation'),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-              'Built-in text: Arabic (Uthmani), English (${Quran.I.loaded ? Quran.I.enName : ''}), Urdu (${Quran.I.loaded ? Quran.I.urName : ''}). Data from quran.com.',
-              style: muted(context)),
+            SettingsTile(
+              icon: CupertinoIcons.arrow_down_circle_fill,
+              color: const Color(0xFF30B0C7),
+              title: 'Download a tafsir',
+              subtitle: 'Ibn Kathir, Maarif ul Quran, Tafheem and more',
+              onTap: _busy != null ? null : () => _pick('tafsir'),
+            ),
+            SettingsTile(
+              icon: CupertinoIcons.globe,
+              color: const Color(0xFF007AFF),
+              title: 'Download a translation',
+              onTap: _busy != null ? null : () => _pick('translation'),
+            ),
+          ],
         ),
       ]),
     );
