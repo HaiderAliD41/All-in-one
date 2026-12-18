@@ -147,6 +147,7 @@ widgets = [
     ('NextPrayerWidgetProvider', 'Next prayer', 'w_next_info'),
     ('TodayWidgetProvider', 'Today', 'w_today_info'),
     ('AyahWidgetProvider', 'Ayah of the day', 'w_ayah_info'),
+    ('TasbihWidgetProvider', 'Tasbih', 'w_tasbih_info'),
 ]
 if 'PrayerWidgetProvider' not in s:
     block = ''

@@ -5,19 +5,28 @@ import 'dart:convert';
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
 
+import 'adhkar.dart';
 import 'books_data.dart';
+import 'ramadan.dart';
 import 'notable_ayahs.dart';
 import 'hijri.dart';
 import 'quran_data.dart';
 import 'store.dart';
 import 'widgets.dart' show taskWhen;
 
-const _providers = ['PrayerWidgetProvider', 'NextPrayerWidgetProvider', 'TodayWidgetProvider', 'AyahWidgetProvider'];
+const _providers = ['PrayerWidgetProvider', 'NextPrayerWidgetProvider', 'TodayWidgetProvider', 'AyahWidgetProvider', 'TasbihWidgetProvider'];
 
 Timer? _debounce;
 
 /// Apply taps made on the widgets while the app was closed (queued natively in "pending").
 Future<void> applyWidgetActions() async {
+  try {
+    final tp = int.tryParse(await HomeWidget.getWidgetData<String>('tasbih_pending') ?? '0') ?? 0;
+    if (tp > 0) {
+      await HomeWidget.saveWidgetData<String>('tasbih_pending', '0');
+      Adhkar.addTasbih(tp);
+    }
+  } catch (_) {}
   try {
     final raw = await HomeWidget.getWidgetData<String>('pending');
     if (raw == null || raw.isEmpty || raw == '[]') return;
@@ -119,6 +128,15 @@ Future<void> syncWidgets() async {
     await HomeWidget.saveWidgetData<String>('ayah_text', ay[0][1]);
     await HomeWidget.saveWidgetData<String>('ayah_ref', ay[0][2]);
 
+    // tasbih + Ramadan days (for "Sehri ends" / "Iftar" labels)
+    final ph = tasbihPhrases[Adhkar.phrase];
+    await HomeWidget.saveWidgetData<String>('tasbih_phrase', ph.$1);
+    await HomeWidget.saveWidgetData<String>('tasbih_phrase_ar', ph.$2);
+    await HomeWidget.saveWidgetData<String>('tasbih_target', '${Adhkar.target}');
+    await HomeWidget.saveWidgetData<String>('tasbih_today', '${Adhkar.todayCount()}');
+    await HomeWidget.saveWidgetData<String>(
+        'ramadan_days', jsonEncode([for (final d in days) if (Ramadan.isRamadanDay(parseDay(d['d'] as String))) d['d']]));
+
     for (final p in _providers) {
       await HomeWidget.updateWidget(qualifiedAndroidName: 'com.haider.all_in_one.$p');
     }
@@ -128,6 +146,7 @@ Future<void> syncWidgets() async {
 /// Tab index for a widget tap (allinone://tasks etc.)
 int? tabForWidgetUri(Uri? uri) => switch (uri?.host) {
       'today' => 0,
+      'tasbih' => 5,
       'books' => 1,
       'salah' => 2,
       'quran' => 3,

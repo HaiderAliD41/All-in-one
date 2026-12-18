@@ -6,6 +6,7 @@ import 'backup.dart';
 import 'location.dart';
 import 'notify.dart';
 import 'quran_data.dart';
+import 'screens/adhkar.dart';
 import 'screens/books.dart';
 import 'screens/quran.dart';
 import 'screens/planner.dart';
@@ -103,7 +104,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void go(int i) => setState(() => _tab = i);
+  void go(int i) {
+    if (i == 5) {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdhkarScreen(initial: 2)));
+      return;
+    }
+    setState(() => _tab = i);
+  }
 
   @override
   Widget build(BuildContext context) {

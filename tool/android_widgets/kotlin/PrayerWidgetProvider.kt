@@ -29,7 +29,7 @@ class PrayerWidgetProvider : HomeWidgetProvider() {
             v.setTextColor(R.id.w_hint, W.muted[ph])
             v.setTextViewText(R.id.w_hijri, today?.hijri ?: "")
             if (next != null) {
-                v.setTextViewText(R.id.w_label, "Next · ${W.name(next.first, next.second)}")
+                v.setTextViewText(R.id.w_label, "Next · ${W.upcoming(widgetData, next.first, next.second)}")
                 v.setTextViewText(R.id.w_at, "at ${W.time(next.second)}")
                 W.countdown(v, R.id.w_count, next.second, now)
                 v.setViewVisibility(R.id.w_count, View.VISIBLE)
@@ -82,7 +82,7 @@ class NextPrayerWidgetProvider : HomeWidgetProvider() {
             v.setTextColor(R.id.w_label, W.accent[ph])
             v.setTextColor(R.id.w_count, W.text[ph])
             if (next != null) {
-                v.setTextViewText(R.id.w_label, "${W.name(next.first, next.second)} · ${W.time(next.second)}")
+                v.setTextViewText(R.id.w_label, "${W.upcoming(widgetData, next.first, next.second)} · ${W.time(next.second)}")
                 W.countdown(v, R.id.w_count, next.second, now)
             } else {
                 v.setTextViewText(R.id.w_label, "Open Sukoon")
@@ -181,6 +181,42 @@ class AyahWidgetProvider : HomeWidgetProvider() {
             v.setTextColor(R.id.w_ref, W.accent[ph])
             v.setTextViewText(R.id.w_text, if (text.isEmpty()) "Open Sukoon to load today's ayah" else "“$text”")
             v.setTextViewText(R.id.w_ref, ref)
+            appWidgetManager.updateAppWidget(id, v)
+        }
+    }
+}
+
+
+/** Tasbih: tap the middle to count (with a short vibration), ↺ to reset. */
+class TasbihWidgetProvider : HomeWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, widgetData: SharedPreferences) {
+        val now = System.currentTimeMillis()
+        val ph = W.phase(widgetData, now)
+        val count = (widgetData.getString("tasbih_w_count", "0") ?: "0").toIntOrNull() ?: 0
+        val target = (widgetData.getString("tasbih_target", "33") ?: "33").toIntOrNull() ?: 33
+        val today = (widgetData.getString("tasbih_today", "0") ?: "0").toIntOrNull() ?: 0
+        val pending = (widgetData.getString("tasbih_pending", "0") ?: "0").toIntOrNull() ?: 0
+        for (id in appWidgetIds) {
+            val v = RemoteViews(context.packageName, R.layout.w_tasbih)
+            v.setInt(R.id.root, "setBackgroundResource", W.bg[ph])
+            v.setInt(R.id.w_tap, "setBackgroundResource", W.pillNext[ph])
+            v.setInt(R.id.w_reset, "setBackgroundResource", W.pill[ph])
+            v.setTextColor(R.id.w_phrase, W.accent[ph])
+            v.setTextColor(R.id.w_reset, W.text[ph])
+            v.setTextColor(R.id.w_ar, W.text[ph])
+            v.setTextColor(R.id.w_count, W.text[ph])
+            v.setTextColor(R.id.w_sub, W.muted[ph])
+            v.setTextViewText(R.id.w_phrase, widgetData.getString("tasbih_phrase", "SubhanAllah") ?: "SubhanAllah")
+            v.setTextViewText(R.id.w_ar, widgetData.getString("tasbih_phrase_ar", "") ?: "")
+            val shown = if (target > 0) count % target else count
+            val rounds = if (target > 0) count / target else 0
+            v.setTextViewText(R.id.w_count, if (target > 0 && count > 0 && shown == 0) "$target ✓" else "$shown")
+            v.setTextViewText(R.id.w_sub,
+                (if (target > 0) "of $target" else "tap to count") +
+                (if (rounds > 0) " · $rounds rounds" else "") + " · today ${today + pending}")
+            v.setOnClickPendingIntent(R.id.w_tap, W.tap(context, "tasbih", "inc"))
+            v.setOnClickPendingIntent(R.id.w_reset, W.tap(context, "tasbih", "reset"))
+            v.setOnClickPendingIntent(R.id.w_phrase, W.open(context, "tasbih"))
             appWidgetManager.updateAppWidget(id, v)
         }
     }

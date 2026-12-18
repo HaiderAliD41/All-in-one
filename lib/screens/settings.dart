@@ -294,6 +294,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _resched();
                 },
               ),
+              SwitchTile(
+                icon: CupertinoIcons.sparkles,
+                color: const Color(0xFFE0A526),
+                title: 'Adhkar reminders',
+                subtitle: '30 min after Fajr and Asr, if not done',
+                value: st['adhkarNotif'] != false,
+                onChanged: (v) {
+                  s.setSetting('adhkarNotif', v);
+                  _resched();
+                },
+              ),
               SettingsTile(
                 icon: CupertinoIcons.alarm_fill,
                 color: const Color(0xFF8E8E93),
@@ -356,7 +367,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/brand/icon.png', width: 56, height: 56)),
                 const SizedBox(height: 10),
                 Text('Sukoon', style: Theme.of(context).textTheme.titleLarge),
-                Text('Version 3.2', style: muted(context)),
+                Text('Version 3.3', style: muted(context)),
               ]),
             ),
           ]),

@@ -7,6 +7,8 @@ import 'package:timezone/timezone.dart' as tz;
 import 'books_data.dart';
 import 'prayer.dart';
 import 'quran_data.dart';
+import 'adhkar.dart';
+import 'ramadan.dart';
 import 'store.dart';
 
 class Notify {
@@ -106,6 +108,35 @@ class Notify {
           final at = DateTime(d.year, d.month, d.day, int.parse(jt[0]), int.parse(jt[1]));
           await _at(id++, at.subtract(const Duration(minutes: 45)), "Jumu'ah at ${hhmm(at)}",
               'Ghusl, best clothes, go early and send salawat on the Prophet ﷺ.', 'reminders', 'Reminders');
+        }
+      }
+    }
+
+    // Ramadan: sehri (45 min before Fajr) and iftar (Maghrib)
+    if (s.settings['ramadanNotif'] != false) {
+      for (var i = 0; i < 7; i++) {
+        final d = now.add(Duration(days: i));
+        if (!Ramadan.isRamadanDay(d)) continue;
+        final t = s.timesFor(d);
+        await _at(id++, t['fajr'].subtract(const Duration(minutes: 45)), 'Sehri ends at ${hhmm(t['fajr'])}',
+            'Time for sehri. 45 minutes left.', 'reminders', 'Reminders');
+        await _at(id++, t['maghrib'], 'Iftar time', 'Dhahaba az-zama\'u wabtallatil-\'urooqu wa thabatal-ajru in sha Allah',
+            'reminders', 'Reminders');
+      }
+    }
+
+    // Morning adhkar 30 min after Fajr, evening adhkar 30 min after Asr (skipped once done)
+    if (s.settings['adhkarNotif'] != false) {
+      for (var i = 0; i < 7; i++) {
+        final d = now.add(Duration(days: i));
+        final t = s.timesFor(d);
+        if (!Adhkar.done(d, 'm')) {
+          await _at(id++, t['fajr'].add(const Duration(minutes: 30)), 'Morning adhkar', 'A few minutes of remembrance to start the day.',
+              'reminders', 'Reminders');
+        }
+        if (!Adhkar.done(d, 'e')) {
+          await _at(id++, t['asr'].add(const Duration(minutes: 30)), 'Evening adhkar', 'Your evening adhkar are waiting.',
+              'reminders', 'Reminders');
         }
       }
     }

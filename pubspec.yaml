@@ -1,7 +1,7 @@
 name: all_in_one
 description: Personal all-in-one app - Salah, Quran, books, tasks and journal.
 publish_to: 'none'
-version: 3.2.0+14
+version: 3.3.0+15
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

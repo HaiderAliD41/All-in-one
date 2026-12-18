@@ -10,6 +10,9 @@ import '../prayer.dart';
 import '../store.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'adhkar.dart';
+import 'insights.dart';
+import 'ramadan.dart';
 
 Color statusColor(BuildContext c, String? s) {
   final p = Pal.of(c);
@@ -256,6 +259,28 @@ class _SalahScreenState extends State<SalahScreen> {
                     onChanged: (_) => s.toggleExtra(_day, 'tahajjud')),
               ]),
             ),
+            GroupSection(children: [
+              SettingsTile(
+                icon: CupertinoIcons.chart_bar_alt_fill,
+                color: const Color(0xFF34C759),
+                title: 'Insights',
+                subtitle: 'On-time %, delay after adhan, jamaat, sunnah',
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InsightsScreen())),
+              ),
+              SettingsTile(
+                icon: CupertinoIcons.moon_stars_fill,
+                color: const Color(0xFF8E6BE8),
+                title: 'Ramadan',
+                subtitle: 'Fasts, taraweeh, khatam plan, qaza fasts',
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RamadanScreen())),
+              ),
+              SettingsTile(
+                icon: CupertinoIcons.sparkles,
+                color: const Color(0xFFE0A526),
+                title: 'Adhkar & tasbih',
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdhkarScreen())),
+              ),
+            ]),
             const SectionTitle('Progress'),
             Card(
               child: Padding(

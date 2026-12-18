@@ -12,6 +12,17 @@ import org.json.JSONObject
  * the app applies the queue to its data the next time it starts or comes to the front.
  */
 class WidgetActionReceiver : BroadcastReceiver() {
+    private fun buzz(ctx: Context, ms: Long) {
+        try {
+            val vib = ctx.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                vib.vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION") vib.vibrate(ms)
+            }
+        } catch (e: Exception) {}
+    }
+
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != W.ACTION) return
         val p = W.prefs(ctx)
@@ -53,6 +64,22 @@ class WidgetActionReceiver : BroadcastReceiver() {
                 }
                 ed.putString("today_items", items.toString())
                 op.put("id", arg).put("v", done)
+            }
+            "tasbih" -> {
+                if (arg == "inc") {
+                    val c = (p.getString("tasbih_w_count", "0") ?: "0").toIntOrNull() ?: 0
+                    val pend = (p.getString("tasbih_pending", "0") ?: "0").toIntOrNull() ?: 0
+                    val target = (p.getString("tasbih_target", "33") ?: "33").toIntOrNull() ?: 33
+                    ed.putString("tasbih_w_count", "${c + 1}")
+                    ed.putString("tasbih_pending", "${pend + 1}")
+                    buzz(ctx, if (target > 0 && (c + 1) % target == 0) 120L else 18L)
+                } else {
+                    ed.putString("tasbih_w_count", "0")
+                    buzz(ctx, 40L)
+                }
+                ed.commit()
+                W.refreshAll(ctx)
+                return
             }
             else -> return
         }

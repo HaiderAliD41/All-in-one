@@ -22,6 +22,17 @@ object W {
     val names = arrayOf("Fajr", "Sunrise", "Zuhr", "Asr", "Maghrib", "Isha")
     val fard = intArrayOf(0, 2, 3, 4, 5)
 
+    fun dayOf(ms: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ms))
+
+    fun isRamadan(p: SharedPreferences, day: String): Boolean =
+        try { JSONArray(p.getString("ramadan_days", "[]")).let { a -> (0 until a.length()).any { a.getString(it) == day } } } catch (e: Exception) { false }
+
+    /** Label for an upcoming prayer: in Ramadan, Fajr = "Sehri ends" and Maghrib = "Iftar". */
+    fun upcoming(p: SharedPreferences, i: Int, ms: Long): String {
+        if ((i == 0 || i == 4) && isRamadan(p, dayOf(ms))) return if (i == 0) "Sehri ends" else "Iftar"
+        return name(i, ms)
+    }
+
     /** Prayer name at a given time: Zuhr is Jumu'ah on Fridays. */
     fun name(i: Int, millis: Long): String {
         if (i == 2) {
@@ -116,7 +127,7 @@ object W {
     fun refreshAll(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx)
         for (cls in arrayOf(PrayerWidgetProvider::class.java, NextPrayerWidgetProvider::class.java,
-                TodayWidgetProvider::class.java, AyahWidgetProvider::class.java)) {
+                TodayWidgetProvider::class.java, AyahWidgetProvider::class.java, TasbihWidgetProvider::class.java)) {
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
             if (ids.isEmpty()) continue
             ctx.sendBroadcast(Intent(ctx, cls).apply {

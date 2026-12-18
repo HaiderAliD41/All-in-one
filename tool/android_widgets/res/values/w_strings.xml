@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="w_prayer_desc">Prayer times with a live countdown</string>
-    <string name="w_next_desc">Countdown to the next prayer</string>
-    <string name="w_today_desc">Salah, tasks, Quran and reading for today</string>
-    <string name="w_ayah_desc">Ayah or hadith of the day</string>
+    <string name="w_prayer_desc">Prayer times: tap a prayer to mark it prayed</string>
+    <string name="w_next_desc">Countdown to the next prayer, with a button to mark it prayed</string>
+    <string name="w_today_desc">Today: tick off tasks from the home screen</string>
+    <string name="w_ayah_desc">Ayah of the day</string>
+    <string name="w_tasbih_desc">Tasbih counter: tap to count</string>
 </resources>

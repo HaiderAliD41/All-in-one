@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../books_data.dart';
 import 'dart:ui' as ui;
+import '../adhkar.dart';
 import '../notable_ayahs.dart';
 import '../quran_data.dart';
 import '../events_src.dart';
@@ -17,7 +18,9 @@ import '../prayer.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'adhkar.dart';
 import 'events.dart';
+import 'ramadan.dart';
 import 'quran.dart';
 import 'salah.dart';
 import 'settings.dart';
@@ -126,6 +129,7 @@ class _TodayScreenState extends State<TodayScreen> {
           SliverList(
             delegate: SliverChildListDelegate([
               // ---------------- prayer hero ----------------
+              const RamadanTodayCard(),
               _PrayerHero(win: win, next: next, now: now, onOpenSalah: () => widget.onOpenTab(2)),
               if (makruh != null)
                 Card(
@@ -220,6 +224,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 Expanded(child: _QuranMini(onTap: () => widget.onOpenTab(3))),
                 Expanded(child: _BookMini(onTap: () => widget.onOpenTab(1))),
               ]),
+              const _AdhkarRow(),
               // ---------------- upcoming ----------------
               SectionTitle('Upcoming',
                   trailing: TextButton(
@@ -912,5 +917,72 @@ class _DailyAyahCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+
+// =====================================================================
+// Adhkar (morning / evening) + tasbih quick cards
+// =====================================================================
+class _AdhkarRow extends StatelessWidget {
+  const _AdhkarRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final now = DateTime.now();
+    final m = Adhkar.done(now, 'm'), e = Adhkar.done(now, 'e');
+    void open(int tab) => Navigator.push(context, MaterialPageRoute(builder: (_) => AdhkarScreen(initial: tab)));
+    Widget dot(String l, bool done) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(done ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle, size: 16, color: done ? p.good : p.muted),
+          const SizedBox(width: 4),
+          Text(l, style: TextStyle(fontSize: 12.5, color: p.text)),
+        ]);
+    return Row(children: [
+      Expanded(
+        child: Card(
+          margin: const EdgeInsets.fromLTRB(16, 6, 5, 6),
+          child: InkWell(
+            onTap: () => open(defaultAdhkarTab()),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  const Icon(CupertinoIcons.sparkles, size: 18, color: Color(0xFFE0A526)),
+                  const SizedBox(width: 6),
+                  Text('Adhkar', style: TextStyle(fontWeight: FontWeight.w600, color: p.text)),
+                ]),
+                const SizedBox(height: 10),
+                dot('Morning', m),
+                const SizedBox(height: 4),
+                dot('Evening', e),
+              ]),
+            ),
+          ),
+        ),
+      ),
+      Expanded(
+        child: Card(
+          margin: const EdgeInsets.fromLTRB(5, 6, 16, 6),
+          child: InkWell(
+            onTap: () => open(2),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Icon(CupertinoIcons.circle_grid_hex_fill, size: 18, color: p.primary),
+                  const SizedBox(width: 6),
+                  Text('Tasbih', style: TextStyle(fontWeight: FontWeight.w600, color: p.text)),
+                ]),
+                const SizedBox(height: 6),
+                Text('${Adhkar.todayCount()}',
+                    style: TextStyle(fontFamily: 'InterDisplay', fontSize: 26, fontWeight: FontWeight.w700, color: p.text)),
+                Text('today · ${Adhkar.streak()}d adhkar streak', style: TextStyle(fontSize: 12, color: p.muted)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ]);
   }
 }
