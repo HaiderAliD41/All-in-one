@@ -356,7 +356,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/brand/icon.png', width: 56, height: 56)),
                 const SizedBox(height: 10),
                 Text('Sukoon', style: Theme.of(context).textTheme.titleLarge),
-                Text('Version 3.1', style: muted(context)),
+                Text('Version 3.2', style: muted(context)),
               ]),
             ),
           ]),

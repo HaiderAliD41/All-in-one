@@ -15,6 +15,37 @@ import 'widgets.dart' show taskWhen;
 const _providers = ['PrayerWidgetProvider', 'NextPrayerWidgetProvider', 'TodayWidgetProvider', 'AyahWidgetProvider'];
 
 Timer? _debounce;
+
+/// Apply taps made on the widgets while the app was closed (queued natively in "pending").
+Future<void> applyWidgetActions() async {
+  try {
+    final raw = await HomeWidget.getWidgetData<String>('pending');
+    if (raw == null || raw.isEmpty || raw == '[]') return;
+    await HomeWidget.saveWidgetData<String>('pending', '[]');
+    final s = AppStore.I;
+    for (final op in (jsonDecode(raw) as List).cast<Map>()) {
+      final day = parseDay(op['d'] as String);
+      final at = DateTime.fromMillisecondsSinceEpoch((op['at'] as num).toInt());
+      if (op['t'] == 'prayer') {
+        final k = op['k'] as String;
+        final cur = s.peek(day, k)['s'];
+        if (op['v'] == 'p') {
+          if (cur != 'prayed') s.setPrayerStatus(day, k, 'prayed', time: hhmm(at));
+        } else if (cur == 'prayed') {
+          s.setPrayerStatus(day, k, null);
+        }
+      } else if (op['t'] == 'task') {
+        final want = op['v'] == true;
+        for (final t in s.tasks) {
+          if (t['id'] == op['id']) {
+            if (s.isDoneOn(t, day) != want) s.toggleTaskDone(t['id'] as String, day);
+            break;
+          }
+        }
+      }
+    }
+  } catch (_) {}
+}
 void scheduleWidgetSync() {
   _debounce?.cancel();
   _debounce = Timer(const Duration(seconds: 2), syncWidgets);
@@ -54,21 +85,20 @@ Future<void> syncWidgets() async {
     final tasks = s.tasksForDay(now);
     final done = tasks.where((t) => s.isDoneOn(t, now)).length;
     final open = tasks.where((t) => !s.isDoneOn(t, now)).toList();
-    final shown = [...open, ...tasks.where((t) => s.isDoneOn(t, now))].take(7);
-    final lines = [
-      for (final t in shown)
-        '${s.isDoneOn(t, now) ? '✓' : '○'} ${t['title']}${taskWhen(t, now).isNotEmpty ? ' · ${taskWhen(t, now)}' : ''}'
+    final ordered = [...open, ...tasks.where((t) => s.isDoneOn(t, now))];
+    final items = [
+      for (final t in ordered)
+        {'id': t['id'], 'title': t['title'], 'sub': taskWhen(t, now), 'done': s.isDoneOn(t, now)}
     ];
-    final stats = [
-      'Salah ${s.prayedCount(now)}/5',
-      'Tasks $done/${tasks.length}',
+    final extra = [
       'Quran ${QuranProgress.pagesOn(now)}/${QuranProgress.goalPages} pg',
       'Read ${Books.minutesOn(now).round()}/${Books.goalMin()} min',
     ].join(' · ');
     await HomeWidget.saveWidgetData<String>('today_date', dayKey(now));
     await HomeWidget.saveWidgetData<String>('today_title', 'Today · ${DateFormat('EEE d MMM').format(now)}');
-    await HomeWidget.saveWidgetData<String>('today_stats', stats);
-    await HomeWidget.saveWidgetData<String>('today_tasks', lines.isEmpty ? 'No tasks today. Tap to add one.' : lines.join('\n'));
+    await HomeWidget.saveWidgetData<String>('today_items', jsonEncode(items));
+    await HomeWidget.saveWidgetData<String>('today_extra', extra);
+    await HomeWidget.saveWidgetData<String>('today_stats', 'Salah ${s.prayedCount(now)}/5 · Tasks $done/${tasks.length} · $extra');
 
     // ayah of the day for the next week (translation from the built-in Quran text)
     try {

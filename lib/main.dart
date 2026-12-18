@@ -71,6 +71,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     await Notify.rescheduleAll();
     await Backup.autoIfDue();
     Quran.I.load();
+    await applyWidgetActions();
     AppStore.I.addListener(scheduleWidgetSync);
     await syncWidgets();
     final first = tabForWidgetUri(await HomeWidget.initiallyLaunchedFromHomeWidget());
@@ -90,6 +91,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       Notify.rescheduleAll();
       Backup.autoIfDue();
     } else if (state == AppLifecycleState.resumed) {
+      applyWidgetActions().then((_) => syncWidgets());
       phaseController.refresh();
       Backup.autoIfDue();
     }

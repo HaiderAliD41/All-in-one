@@ -159,6 +159,13 @@ if 'PrayerWidgetProvider' not in s:
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/{info}" />
         </receiver>
 '''
+    block += '''
+        <receiver android:name=".WidgetActionReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.haider.all_in_one.WIDGET_TAP" />
+            </intent-filter>
+        </receiver>
+'''
     s = s.replace('</application>', block + '    </application>', 1)
     # deep links from widgets: allinone://tasks etc.
     s = s.replace('<category android:name="android.intent.category.LAUNCHER"/>\n            </intent-filter>',

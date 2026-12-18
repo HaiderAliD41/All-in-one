@@ -76,9 +76,64 @@ object W {
     }
 
     val bg = intArrayOf(R.drawable.w_bg_day, R.drawable.w_bg_evening, R.drawable.w_bg_night)
-    val text = intArrayOf(Color.parseColor("#1B1F1C"), Color.parseColor("#F4EEFF"), Color.parseColor("#E7EBF0"))
-    val muted = intArrayOf(Color.parseColor("#6A716C"), Color.parseColor("#D6C6F0"), Color.parseColor("#8792A2"))
-    val accent = intArrayOf(Color.parseColor("#0A8C6C"), Color.parseColor("#FFB570"), Color.parseColor("#4FD1A5"))
+    val pill = intArrayOf(R.drawable.w_pill_day, R.drawable.w_pill_evening, R.drawable.w_pill_night)
+    val pillDone = intArrayOf(R.drawable.w_pill_done_day, R.drawable.w_pill_done_evening, R.drawable.w_pill_done_night)
+    val pillNext = intArrayOf(R.drawable.w_pill_next_day, R.drawable.w_pill_next_evening, R.drawable.w_pill_next_night)
+    val btn = intArrayOf(R.drawable.w_btn_day, R.drawable.w_btn_evening, R.drawable.w_btn_night)
+    // Same palette as the app (Pal.day / evening / night)
+    val text = intArrayOf(Color.parseColor("#1D1D1F"), Color.parseColor("#F4EEFF"), Color.parseColor("#E7EBF0"))
+    val muted = intArrayOf(Color.parseColor("#86868B"), Color.parseColor("#C9B8EA"), Color.parseColor("#8792A2"))
+    val accent = intArrayOf(Color.parseColor("#0A8C6C"), Color.parseColor("#D7B4FF"), Color.parseColor("#4FD1A5"))
+    val good = intArrayOf(Color.parseColor("#0FA37A"), Color.parseColor("#7FE3C0"), Color.parseColor("#4FD1A5"))
+    val bad = intArrayOf(Color.parseColor("#D9534F"), Color.parseColor("#FF8A9A"), Color.parseColor("#EF6B6B"))
+    val onBtn = intArrayOf(Color.WHITE, Color.parseColor("#1C1233"), Color.BLACK)
+    val keys = arrayOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha")
+
+    const val ACTION = "com.haider.all_in_one.WIDGET_TAP"
+
+    fun prefs(ctx: Context): SharedPreferences = ctx.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
+
+    /** Today's marks "p/m/q/-" x5, or blanks if the app hasn't written today yet. */
+    fun status(p: SharedPreferences): CharArray {
+        val s = if (p.getString("status_date", "") == todayKey()) p.getString("status", "") ?: "" else ""
+        return CharArray(5) { s.getOrNull(it) ?: '-' }
+    }
+
+    /** Broadcast for a widget tap, handled by WidgetActionReceiver without opening the app. */
+    fun tap(ctx: Context, kind: String, arg: String, date: String = todayKey()): PendingIntent {
+        val i = Intent(ctx, WidgetActionReceiver::class.java).apply {
+            action = ACTION
+            putExtra("kind", kind)
+            putExtra("arg", arg)
+            putExtra("date", date)
+            data = Uri.parse("allinone-tap://$kind/$arg/$date") // unique per target
+        }
+        return PendingIntent.getBroadcast(ctx, ("$kind$arg$date").hashCode(), i,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** Re-draw every widget of this app. */
+    fun refreshAll(ctx: Context) {
+        val mgr = AppWidgetManager.getInstance(ctx)
+        for (cls in arrayOf(PrayerWidgetProvider::class.java, NextPrayerWidgetProvider::class.java,
+                TodayWidgetProvider::class.java, AyahWidgetProvider::class.java)) {
+            val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
+            if (ids.isEmpty()) continue
+            ctx.sendBroadcast(Intent(ctx, cls).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            })
+        }
+    }
+
+    /** The fard prayer whose time has most recently started: (index into names, its date key, start time). */
+    fun current(p: SharedPreferences, now: Long): Triple<Int, String, Long>? {
+        var best: Triple<Int, String, Long>? = null
+        for (d in days(p)) for (i in fard) if (d.t[i] <= now) {
+            if (best == null || d.t[i] > best.third) best = Triple(i, d.date, d.t[i])
+        }
+        return best
+    }
 
     fun time(ms: Long): String = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(ms))
     fun shortTime(ms: Long): String = SimpleDateFormat("h:mm", Locale.getDefault()).format(Date(ms))
